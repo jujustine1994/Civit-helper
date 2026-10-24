@@ -5,3 +5,5 @@ runtime/
 .worktrees/
 extension/local-config.json
 node_modules/
+.env
+*.pem

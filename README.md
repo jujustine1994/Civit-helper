@@ -1,14 +1,11 @@
-規則檔: windows-tool.md
-
-> **AI 注意（2026-10-19）：本專案建立時未套用 windows-tool 規則，以下差異是既有現況，不是錯誤。**除錯時以本 README 與程式碼為準，不要自行「修正」成規則檔寫法；要調整結構需先問使用者並逐項進行。
->
-> | 規則檔要求 | 本專案現況 |
-> |---|---|
-> | 薄 BAT ＋ `launcher.ps1`、首次自動用 uv 建 venv | 雙擊 `launch.vbs`（pythonw，無主控台視窗）；venv `%USERPROFILE%\venvs\CivitHelper` 為手動建立 |
-> | `logs/app.log` 單檔累積、英文訊息 | `runtime/logs/civit.log` 每日輪替保留 30 份、中文訊息 |
-> | 原始碼 `src/`、文件 `docs/`（ARCHITECTURE／CHANGELOG／TODO） | 原始碼 `civit_helper/`、入口 `app.py` 在根目錄；`TODO.md` 在根目錄，`docs/` 只有個別調查紀錄 |
-> | README 套模板 | 未套模板 |
-> | tkinter UI pattern（skeleton／pattern_*.py） | `civit_helper/gui.py` 是 tkinter，但未依 pattern 庫建立 |
+```
+/*  ================================  *\
+ *                                    *
+ *          C  T  H                   *
+ *        created by CTH              *
+ *                                    *
+\*  ================================  */
+```
 
 # Civit Helper
 
@@ -107,3 +104,7 @@ Civitai會混用superjson與devalue回應，0.2.2已加入標準devalue parser�
 官方格式依據：[Civitai union transformer](https://github.com/civitai/civitai/blob/main/src/shared/utils/trpc-union-transformer.ts)。
 
 參照：[Chrome scripting](https://developer.chrome.com/docs/extensions/reference/api/scripting)、[alarms](https://developer.chrome.com/docs/extensions/reference/api/alarms)、[Civitai 官方原始碼](https://github.com/civitai/civitai)。
+
+## 開發維護入口
+
+AI 初始化、任務導航、修改界線及驗證要求見 [AGENTS.md](AGENTS.md)。詳細操作與調查文件維持既有位置。本機設定、金鑰與執行資料的排除項目以 [.gitignore](.gitignore) 為準。
