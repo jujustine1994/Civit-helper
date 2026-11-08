@@ -121,7 +121,8 @@ export async function execute(cmd) {
     await waitFor(() => !button.disabled);
     if (await state()) fail('ALREADY_DONE', '操作前狀態已變更，拒絕重複點擊。');
     await account();
-    const method = cmd.kind === 'heart' ? 'reaction.toggle' : 'user.toggleFollow';
+    // Civitai renamed the heart mutation to reaction.toggleWithPoints (seen 2026-11-09); input shape is unchanged.
+    const methods = cmd.kind === 'heart' ? ['reaction.toggle', 'reaction.toggleWithPoints'] : ['user.toggleFollow'];
     const originalFetch = window.fetch;
     let timer;
     let wrapped;
@@ -137,11 +138,12 @@ export async function execute(cmd) {
             const raw = options.body ?? (args[0] instanceof Request ? await args[0].clone().text() : '');
             const body = JSON.parse(raw);
             const inputs = body.json ? [body.json] : Object.values(body).map(x => x?.json);
-            const matching = url.pathname === '/api/trpc/' + method && inputs.length === 1 && inputs.every(input => input && (cmd.kind === 'heart'
+            const matching = methods.includes(url.pathname.slice('/api/trpc/'.length)) && inputs.length === 1 && inputs.every(input => input && (cmd.kind === 'heart'
               ? input.entityType === 'image' && input.entityId === Number(cmd.target) && input.reaction === 'Heart'
               : input.targetUserId === Number(cmd.target)));
             if (!matching) {
-              const error = Object.assign(new Error('按鈕請求與預定圖片或作者不一致，已阻止送出。'), {code: 'WRONG_TARGET'});
+              const seen = (url.pathname + ' ' + JSON.stringify(inputs)).slice(0, 300); // diagnostic: what was blocked
+              const error = Object.assign(new Error('按鈕請求與預定圖片或作者不一致，已阻止送出。[被擋請求] ' + seen), {code: 'WRONG_TARGET'});
               reject(error);
               throw error;
             }
@@ -168,7 +170,7 @@ export async function execute(cmd) {
       windowValid();
       button.click();
       const result = decode(await accepted);
-      if ((cmd.kind === 'heart' && result !== 'created') || (cmd.kind === 'follow' && result?.following !== true)) fail('UNCONFIRMED', '網站未確認新增操作，保留待確認紀錄。');
+      if ((cmd.kind === 'heart' && result !== 'created' && result?.result !== 'created') || (cmd.kind === 'follow' && result?.following !== true)) fail('UNCONFIRMED', '網站未確認新增操作，保留待確認紀錄。[回應] ' + JSON.stringify(result).slice(0, 200));
       return {ok: true, result: {accepted: true}};
     } finally {
       clearTimeout(timer);

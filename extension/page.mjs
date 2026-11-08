@@ -471,7 +471,7 @@ var CivitHelperPage = (() => {
       await waitFor(() => !button.disabled);
       if (await state()) fail("ALREADY_DONE", "\u64CD\u4F5C\u524D\u72C0\u614B\u5DF2\u8B8A\u66F4\uFF0C\u62D2\u7D55\u91CD\u8907\u9EDE\u64CA\u3002");
       await account();
-      const method = cmd.kind === "heart" ? "reaction.toggle" : "user.toggleFollow";
+      const methods = cmd.kind === "heart" ? ["reaction.toggle", "reaction.toggleWithPoints"] : ["user.toggleFollow"];
       const originalFetch = window.fetch;
       let timer;
       let wrapped;
@@ -486,9 +486,10 @@ var CivitHelperPage = (() => {
               const raw = options.body ?? (args[0] instanceof Request ? await args[0].clone().text() : "");
               const body = JSON.parse(raw);
               const inputs = body.json ? [body.json] : Object.values(body).map((x) => x?.json);
-              const matching = url.pathname === "/api/trpc/" + method && inputs.length === 1 && inputs.every((input) => input && (cmd.kind === "heart" ? input.entityType === "image" && input.entityId === Number(cmd.target) && input.reaction === "Heart" : input.targetUserId === Number(cmd.target)));
+              const matching = methods.includes(url.pathname.slice("/api/trpc/".length)) && inputs.length === 1 && inputs.every((input) => input && (cmd.kind === "heart" ? input.entityType === "image" && input.entityId === Number(cmd.target) && input.reaction === "Heart" : input.targetUserId === Number(cmd.target)));
               if (!matching) {
-                const error = Object.assign(new Error("\u6309\u9215\u8ACB\u6C42\u8207\u9810\u5B9A\u5716\u7247\u6216\u4F5C\u8005\u4E0D\u4E00\u81F4\uFF0C\u5DF2\u963B\u6B62\u9001\u51FA\u3002"), { code: "WRONG_TARGET" });
+                const seen = (url.pathname + " " + JSON.stringify(inputs)).slice(0, 300);
+                const error = Object.assign(new Error("\u6309\u9215\u8ACB\u6C42\u8207\u9810\u5B9A\u5716\u7247\u6216\u4F5C\u8005\u4E0D\u4E00\u81F4\uFF0C\u5DF2\u963B\u6B62\u9001\u51FA\u3002[\u88AB\u64CB\u8ACB\u6C42] " + seen), { code: "WRONG_TARGET" });
                 reject(error);
                 throw error;
               }
@@ -518,7 +519,7 @@ var CivitHelperPage = (() => {
         windowValid();
         button.click();
         const result = decode(await accepted);
-        if (cmd.kind === "heart" && result !== "created" || cmd.kind === "follow" && result?.following !== true) fail("UNCONFIRMED", "\u7DB2\u7AD9\u672A\u78BA\u8A8D\u65B0\u589E\u64CD\u4F5C\uFF0C\u4FDD\u7559\u5F85\u78BA\u8A8D\u7D00\u9304\u3002");
+        if (cmd.kind === "heart" && result !== "created" && result?.result !== "created" || cmd.kind === "follow" && result?.following !== true) fail("UNCONFIRMED", "\u7DB2\u7AD9\u672A\u78BA\u8A8D\u65B0\u589E\u64CD\u4F5C\uFF0C\u4FDD\u7559\u5F85\u78BA\u8A8D\u7D00\u9304\u3002[\u56DE\u61C9] " + JSON.stringify(result).slice(0, 200));
         return { ok: true, result: { accepted: true } };
       } finally {
         clearTimeout(timer);
