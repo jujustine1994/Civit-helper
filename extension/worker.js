@@ -4,11 +4,13 @@ const BASE = 'https://civitai.red';
 let ownedId = null;
 let metadata = null;
 let polling = false;
+const FEED_PATHS = ['/api/trpc/image.getInfinite', '/api/trpc-go/image.getInfinite'];
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const fail = (code, message) => { const error = new Error(message); error.code = code; throw error; };
 
 chrome.webRequest.onBeforeSendHeaders.addListener(details => {
-  if (details.tabId !== ownedId || new URL(details.url).pathname !== '/api/trpc/image.getInfinite') return;
+  // Civitai moved the feed from /api/trpc/ to /api/trpc-go/ (seen 2026-12-05); accept both.
+  if (details.tabId !== ownedId || !FEED_PATHS.includes(new URL(details.url).pathname)) return;
   const values = Object.fromEntries((details.requestHeaders || []).map(x => [x.name.toLowerCase(), x.value]));
   if (values['x-client'] !== 'web') return;
   try {
@@ -17,7 +19,7 @@ chrome.webRequest.onBeforeSendHeaders.addListener(details => {
     metadata = {headers: {'x-client': 'web', 'x-client-version': values['x-client-version'] || ''},
       filters: Object.fromEntries(Object.entries(original).filter(([key]) => keys.includes(key)))};
   } catch { /* Missing metadata fails closed during init. */ }
-}, {urls: [BASE + '/api/trpc/image.getInfinite*']}, ['requestHeaders']);
+}, {urls: FEED_PATHS.map(path => BASE + path + '*')}, ['requestHeaders']);
 
 async function waitLoaded(tabId) {
   const until = Date.now() + 45000;

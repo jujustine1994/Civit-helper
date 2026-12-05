@@ -7,6 +7,7 @@ let closedWindows = [];
 let closedTabs = [];
 let requestObserver;
 let options;
+let feedPath = '/api/trpc/image.getInfinite';
 let windowState = 'normal';  // Chrome ignored the requested minimized state.
 let windowUpdates = [];
 globalThis.sessionStorage = {getItem: () => marker, setItem: (key, value) => {marker = value;}};
@@ -27,7 +28,7 @@ globalThis.chrome = {
     get: async id => ({id, windowId: 100, url: 'https://civitai.red/images', status: 'complete'}),
     update: async () => {},
     reload: async () => requestObserver({tabId: 200,
-      url: 'https://civitai.red/api/trpc/image.getInfinite?input=' + encodeURIComponent(JSON.stringify({json:{browsingLevel:1}})),
+      url: 'https://civitai.red' + feedPath + '?input=' + encodeURIComponent(JSON.stringify({json:{browsingLevel:1}})),
       requestHeaders: [{name:'x-client',value:'web'},{name:'x-client-version',value:'fixture'}]}),
     query: async () => extraTab ? [{id:200},{id:201}] : [{id:200}],
     remove: async id => closedTabs.push(id)
@@ -54,4 +55,9 @@ await dispatch(cmd('init'));
 await dispatch(cmd('close'));
 assert.deepEqual(closedWindows, []);
 assert.deepEqual(closedTabs, [200]);
+// Civitai moved the feed to /api/trpc-go/ (2026-12-05); init must still capture its headers.
+stored = {}; marker = undefined; closedWindows = []; extraTab = false; feedPath = '/api/trpc-go/image.getInfinite';
+const moved = await dispatch(cmd('init'));
+assert.equal(moved.headers['x-client'], 'web');
+await dispatch(cmd('close'));
 console.log('EXTENSION_WINDOW_FIXTURE_OK');
