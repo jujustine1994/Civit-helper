@@ -1,5 +1,11 @@
 # CHANGELOG — Civit helper
 
+## 2026-12-05 — 修正圖片來源端點改名（trpc → trpc-go）
+
+- 症狀：2026-12-05 04:00 排程 run 101 與手動 run 103 皆以「尚未取得網站圖片來源」中止，愛心／追蹤 0。
+- 根因：Civitai 的圖片 feed 請求改走 `/api/trpc-go/image.getInfinite`，`worker.js` 只監聽 `/api/trpc/image.getInfinite`，init 拿不到 headers。實測兩個路徑的 GET 讀取目前都回 200。
+- 修正：`worker.js` 的 webRequest 篩選與路徑判斷兩個都收（`FEED_PATHS`）；回歸測試加在 `tests/extension_window_fixture.mjs`（舊 worker 失敗、新 worker 通過）。需在 `chrome://extensions` 重新載入。
+
 ## 2026-12-05 — 每日獎勵擴充（0.3.0）
 
 - 新增 GUI 勾選：愛心、追蹤（預設勾，行為不變）、Claim Buzz、點 👍 十張、發一篇 Post（預設不勾）。設定存於 `state.db` metadata；未勾的愛心／追蹤目標讀取時歸零，`add_round` 仍用原始目標。
