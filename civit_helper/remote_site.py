@@ -126,6 +126,57 @@ class BridgeSite(ChromeSite):
         if not isinstance(result, dict) or result.get('accepted') is not True:
             raise SiteError('未收到可靠的操作成功確認，進度保留。')
 
+    POST_WAIT_SECONDS = 300  # images need ~2 minutes before Publish becomes clickable
+
+    def _reward_command(self, op, *, write=False, timeout=110, **args):
+        self._budget()
+        if write and not self.before_write():
+            raise RunWindowExpired()
+        account = self.account()
+        if write and not self.before_write():
+            raise RunWindowExpired()
+        try:
+            return self.bridge.command(op, timeout=timeout, accountId=account, day=self.work_day, **args)
+        except BridgeError as exc:
+            self._translate(exc)
+        finally:
+            minimize_windows(self.tool_windows)
+
+    def reward_progress(self):
+        """Blue 'Ways to earn' progress as {claim|thumbs|post: (done, max)}, or None when it cannot be read."""
+        self.navigate('/user/buzz-dashboard')
+        try:
+            data = self.bridge.command('rewardsProgress', timeout=60, accountId=self.account(), day=self.work_day)
+        except BridgeError as exc:
+            if getattr(exc, 'code', None) == 'DASHBOARD_UNREADABLE':
+                return None
+            self._translate(exc)
+        finally:
+            minimize_windows(self.tool_windows)
+        return {key: tuple(value) for key, value in data.items()}
+
+    def claim_buzz(self):
+        self.navigate('/generate')
+        return self._reward_command('claimBuzz', write=True)
+
+    def thumbs_up(self, limit):
+        self.navigate('/generate')
+        return self._reward_command('thumbsUp', write=True, limit=int(limit))
+
+    def create_post(self):
+        """Tick one generated image, press Post, then wait for Publish to become clickable and press it once."""
+        self.navigate('/generate')
+        started = self._reward_command('startPost', write=True)
+        if not started.get('started'):
+            return {'noImage': True, 'state': None}
+        end = time.monotonic() + self.POST_WAIT_SECONDS
+        while True:
+            reply = self._reward_command('publishPost', write=True, waitMs=50000, timeout=90)
+            if reply['state'] != 'waiting':
+                return {'noImage': False, 'state': reply['state']}
+            if time.monotonic() >= end:
+                return {'noImage': False, 'state': 'timeout'}
+
     def inspect(self):
         result = {'browser_mode': 'daily_chrome_extension', 'frontend_observed': bool(self.client_headers),
                   'write_actions_tested': False}
