@@ -83,7 +83,7 @@ async function initialize() {
 }
 
 async function navigate(path) {
-  if (!/^\/(images\/\d+|images|user\/[^/?#]+)$/.test(path)) fail('INVALID_PATH', '拒絕未知頁面路徑。');
+  if (!/^\/(images\/\d+|images|generate|user\/[^/?#]+)$/.test(path)) fail('INVALID_PATH', '拒絕未知頁面路徑。');
   const {tab} = await ownedTab();
   await chrome.tabs.update(tab.id, {url: BASE + path, active: false});
   await waitLoaded(tab.id);
@@ -110,7 +110,8 @@ export async function dispatch(command) {
     return {closed: true};
   }
   if (command.op === 'navigate') { await navigate(command.path); return {loaded: true}; }
-  if (!['read', 'action', 'probeHeart', 'probeFollow'].includes(command.op)) fail('INVALID_COMMAND', '拒絕未知操作。');
+  const REWARD_OPS = ['rewardsProgress', 'claimBuzz', 'thumbsUp', 'startPost', 'publishPost'];
+  if (!['read', 'action', 'probeHeart', 'probeFollow', ...REWARD_OPS].includes(command.op)) fail('INVALID_COMMAND', '拒絕未知操作。');
   if (command.op === 'action') {
     if (!['heart', 'follow'].includes(command.kind) || !/^\d+$/.test(command.target)) fail('INVALID_COMMAND', '操作目標格式不正確。');
     await navigate(command.kind === 'heart' ? '/images/' + command.target : '/user/' + encodeURIComponent(command.username));
@@ -120,6 +121,20 @@ export async function dispatch(command) {
     func: runPageCommand, args: [{...command, marker}]});
   const result = results[0]?.result;
   if (!result?.ok) fail(result?.code || 'PAGE_ERROR', result?.error || '工具分頁沒有回覆結果。');
+  if (command.op === 'startPost' && result.result.started) {
+    // Pressing Post opens the post editor; wait for it so the next command runs on that page.
+    const until = Date.now() + 30000;
+    let path = '';
+    while (Date.now() < until) {
+      const current = await chrome.tabs.get(tab.id);
+      path = new URL(current.url || BASE).pathname;
+      if (/^\/posts\/\d+/.test(path) && current.status === 'complete') break;
+      await sleep(300);
+    }
+    await keepMinimized(tab.windowId);
+    await ownedTab();
+    if (!/^\/posts\/\d+/.test(path)) fail('POST_PAGE_MISSING', '按下 Post 後沒有進入貼文編輯頁，停止。');
+  }
   return result.result;
 }
 

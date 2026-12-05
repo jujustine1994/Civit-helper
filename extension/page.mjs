@@ -448,6 +448,130 @@ var CivitHelperPage = (() => {
       if (buttons.length !== 1) fail("AMBIGUOUS", "\u8FFD\u8E64\u6309\u9215\u4E0D\u552F\u4E00\uFF0C\u505C\u6B62\u4EE5\u907F\u514D\u64CD\u4F5C\u932F\u8AA4\u3002");
       return buttons[0];
     };
+    const leaf = (pattern, root = document) => [...root.querySelectorAll("*")].find((node) => !node.children.length && pattern.test(node.textContent.trim()));
+    const waitMs = () => Number.isFinite(cmd.waitMs) ? cmd.waitMs : 15e3;
+    const poll = async (check, ms = waitMs()) => {
+      const until = Date.now() + ms;
+      for (; ; ) {
+        windowValid();
+        const value = check();
+        if (value) return value;
+        if (Date.now() >= until) return null;
+        await sleep(200);
+      }
+    };
+    const requirePath = (expected) => {
+      if (!expected.test(location.pathname)) fail("WRONG_TARGET", "\u5206\u9801\u76EE\u6A19\u8207\u64CD\u4F5C\u4E0D\u4E00\u81F4\uFF0C\u672C\u6B21\u505C\u6B62\u3002");
+    };
+    const rewardsProgress = async () => {
+      requirePath(/^\/user\/buzz-dashboard$/);
+      const unreadable = () => fail("DASHBOARD_UNREADABLE", "\u7121\u6CD5\u78BA\u8A8D Buzz Dashboard \u7684 Blue \u9032\u5EA6\u3002");
+      const blueLabel = () => [...document.querySelectorAll("label.mantine-SegmentedControl-label")].find((label) => label.textContent.trim() === "Blue");
+      const isBlue = () => Boolean(blueLabel()?.parentElement.querySelector('input[type="radio"]')?.checked);
+      if (!await poll(blueLabel)) unreadable();
+      if (!isBlue()) blueLabel().click();
+      if (!await poll(() => isBlue() && leaf(/^Ways to earn Blue Buzz$/))) unreadable();
+      const rows = {
+        claim: /^By claiming it daily/,
+        thumbs: /^For feedback given on the generator$/,
+        post: /^For the first image post/
+      };
+      const result = {};
+      for (const [key, pattern] of Object.entries(rows)) {
+        const card = leaf(pattern)?.closest('[class*="rewardCard"]');
+        const progress = card && leaf(/^\d+\s*\/\s*\d+$/, card);
+        if (!progress) unreadable();
+        const [, done, max] = progress.textContent.match(/(\d+)\s*\/\s*(\d+)/);
+        result[key] = [Number(done), Number(max)];
+      }
+      return result;
+    };
+    const claimBuzz = async () => {
+      requirePath(/^\/generate$/);
+      await account();
+      const matches = () => [...document.querySelectorAll("button")].filter((button) => visible(button) && /^Claim\s+\d+\s+Buzz$/i.test(button.textContent.trim()));
+      await poll(() => matches().length, Math.min(waitMs(), 8e3));
+      const found = matches();
+      if (!found.length) return { found: false, clicked: false };
+      if (found.length !== 1) fail("AMBIGUOUS", "\u9818\u53D6 Buzz \u6309\u9215\u4E0D\u552F\u4E00\uFF0C\u505C\u6B62\u4EE5\u907F\u514D\u64CD\u4F5C\u932F\u8AA4\u3002");
+      windowValid();
+      await account();
+      found[0].click();
+      await sleep(1500);
+      return { found: true, clicked: true };
+    };
+    const thumbsUp = async () => {
+      requirePath(/^\/generate$/);
+      await account();
+      const limit = Math.max(0, Math.min(Number(cmd.limit) || 0, 10));
+      const likes = () => [...document.querySelectorAll('button[aria-label="Like"]')].filter(visible);
+      const unpressed = () => likes().filter((button) => button.getAttribute("aria-pressed") === "false");
+      await poll(() => likes().length, Math.min(waitMs(), 8e3));
+      const tried = /* @__PURE__ */ new Set();
+      let clicked = 0;
+      let stopped = null;
+      let scrolls = 0;
+      while (clicked < limit && !stopped) {
+        windowValid();
+        const next = unpressed().find((button) => !tried.has(button));
+        if (!next) {
+          if (scrolls++ >= 3 || !likes().length) break;
+          likes().at(-1).scrollIntoView({ block: "end" });
+          await sleep(Math.min(waitMs(), 1500));
+          continue;
+        }
+        tried.add(next);
+        await account();
+        next.click();
+        const confirmed = await poll(() => next.getAttribute("aria-pressed") === "true", Number.isFinite(cmd.confirmMs) ? cmd.confirmMs : 8e3);
+        await sleep(Math.min(waitMs(), 1200));
+        if (!confirmed || next.getAttribute("aria-pressed") !== "true") {
+          stopped = "UNCONFIRMED";
+          break;
+        }
+        clicked++;
+        await sleep(300 + Math.random() * 500);
+      }
+      const result = { clicked, available: clicked + unpressed().filter((button) => !tried.has(button)).length };
+      if (stopped) result.stopped = stopped;
+      return result;
+    };
+    const startPost = async () => {
+      requirePath(/^\/generate$/);
+      await account();
+      const cardOf = (box) => {
+        for (let node = box.parentElement; node; node = node.parentElement) {
+          const n = node.querySelectorAll('button[aria-label="Like"]').length;
+          if (n) return n === 1 ? node : null;
+        }
+        return null;
+      };
+      const boxes = () => [...document.querySelectorAll('input[type="checkbox"]')].filter((box) => visible(box) && !box.checked && cardOf(box) && cardOf(box).querySelector("img"));
+      await poll(() => boxes().length, Math.min(waitMs(), 8e3));
+      const candidates = boxes();
+      if (!candidates.length) return { started: false, noImage: true };
+      candidates[Math.floor(Math.random() * candidates.length)].click();
+      const post = await poll(() => [...document.querySelectorAll("button")].find((button) => visible(button) && button.textContent.trim() === "Post"), Math.min(waitMs(), 8e3));
+      if (!post) fail("BUTTON_MISSING", "\u9078\u5716\u5F8C\u6C92\u6709\u51FA\u73FE Post \u6309\u9215\uFF0C\u505C\u6B62\u3002");
+      windowValid();
+      await account();
+      post.click();
+      return { started: true, noImage: false };
+    };
+    const publishPost = async () => {
+      requirePath(/^\/posts\/\d+/);
+      await account();
+      const publish = () => [...document.querySelectorAll("button")].find((button) => visible(button) && button.textContent.trim() === "Publish");
+      const enabled = (button) => button && !button.disabled && button.getAttribute("data-disabled") !== "true" && button.getAttribute("aria-disabled") !== "true";
+      const ready = await poll(() => enabled(publish()) && publish(), waitMs());
+      if (!ready) return { state: "waiting" };
+      windowValid();
+      await account();
+      ready.click();
+      const done = await poll(() => !/currently hidden/i.test(document.body.textContent) || !publish() || !/^\/posts\/\d+\/edit/.test(location.pathname), Number.isFinite(cmd.confirmMs) ? cmd.confirmMs : 3e4);
+      return { state: done ? "published" : "unconfirmed", path: location.pathname };
+    };
+    const REWARD_OPS = { rewardsProgress, claimBuzz, thumbsUp, startPost, publishPost };
     try {
       if (location.origin !== "https://civitai.red") fail("WRONG_TAB", "\u5DE5\u5177\u5206\u9801\u5DF2\u96E2\u958B Civitai\uFF0C\u672C\u6B21\u505C\u6B62\u3002");
       if (cmd.marker && sessionStorage.getItem("civit-helper-owned") !== cmd.marker) fail("WRONG_TAB", "\u5DE5\u5177\u5206\u9801\u6A19\u8A18\u5931\u6548\uFF0C\u672C\u6B21\u505C\u6B62\u3002");
@@ -458,6 +582,7 @@ var CivitHelperPage = (() => {
         await heartButton();
         return { ok: true, result: { heart_button_count: 1 } };
       }
+      if (REWARD_OPS[cmd.op]) return { ok: true, result: await REWARD_OPS[cmd.op]() };
       if (cmd.op === "probeFollow") {
         await followButton(true);
         return { ok: true, result: { follow_button_count: 1 } };
