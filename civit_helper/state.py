@@ -246,4 +246,5 @@ class Store:
                 'progress': self.progress(taipei_now().date().isoformat()),
                 'targets': self.day_targets(taipei_now().date().isoformat()),
                 'pending': len(self.pending()),
+                'settings': self.settings(), 'warnings': self.warnings(),
                 'last_run': dict(zip(('started', 'ended', 'source', 'status', 'message'), row)) if row else None}

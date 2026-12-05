@@ -16,8 +16,8 @@ LABELS = {'running': '執行中', 'complete': '今日已完成', 'partial': '部
 def launch():
     root = tk.Tk()
     root.title('Civit Helper')
-    root.geometry('800x530')
-    root.minsize(780, 510)
+    root.geometry('800x700')
+    root.minsize(780, 680)
     root.configure(bg='#f4f6fa')
     style = ttk.Style(root)
     style.theme_use('clam')
@@ -38,10 +38,36 @@ def launch():
     status.pack(anchor='w')
     detail = ttk.Label(frame, wraplength=610)
     detail.pack(anchor='w', pady=(6, 16))
+    warning = ttk.Label(frame, wraplength=610, foreground='#b00020', font=('Microsoft JhengHei UI', 10, 'bold'))
+    options = ttk.LabelFrame(frame, text='每日項目（勾選要自動執行的）', padding=(10, 6))
+    options.pack(anchor='w', fill='x', pady=(0, 14))
     buttons = ttk.Frame(frame)
     buttons.pack(anchor='w')
     state = {'child': None, 'log': None}
     controls = []
+
+    def load_settings():
+        store = Store()
+        try:
+            return store.settings()
+        finally:
+            store.close()
+
+    def save_setting(key, variable):
+        store = Store()
+        try:
+            store.set_settings({key: variable.get()})
+        finally:
+            store.close()
+
+    saved = load_settings()
+    for key, text in [('heart', '愛心 50'), ('follow', '追蹤 3 位'), ('claim', '領取 Claim Buzz'),
+                      ('thumbs', '點 👍 十張'), ('post', '發一篇 Post')]:
+        variable = tk.BooleanVar(value=saved[key])
+        box = ttk.Checkbutton(options, text=text, variable=variable,
+                              command=lambda k=key, v=variable: save_setting(k, v))
+        box.pack(side='left', padx=(0, 14))
+        controls.append(box)
 
     def start(command):
         if state['child'] and state['child'].poll() is None:
@@ -138,7 +164,15 @@ def launch():
                 store.close()
             counts = data['progress']
             goal = data['targets']
-            progress.configure(text=f'❤️ 愛心 {counts["heart"]} / {goal["heart"]}     ·     追蹤 {counts["follow"]} / {goal["follow"]}')
+            enabled = data['settings']
+            heart_text = f'{counts["heart"]} / {goal["heart"]}' if enabled['heart'] else '未啟用'
+            follow_text = f'{counts["follow"]} / {goal["follow"]}' if enabled['follow'] else '未啟用'
+            progress.configure(text=f'❤️ 愛心 {heart_text}     ·     追蹤 {follow_text}')
+            if data['warnings']:
+                warning.configure(text='\n'.join('⚠ ' + text for text in data['warnings'].values()))
+                warning.pack(anchor='w', pady=(0, 12), before=options)
+            else:
+                warning.pack_forget()
             date_label.configure(text=f'台灣日期：{data["day"]}   ·   待確認操作：{data["pending"]}')
             run = data['last_run']
             status.configure(text=LABELS.get(run['status'], run['status']) if run else '請先在日常 Chrome 載入擴充功能並登入 Civitai。')
