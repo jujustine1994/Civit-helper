@@ -10,6 +10,9 @@ ROOT = Path(__file__).resolve().parent.parent
 RUNTIME = ROOT / 'runtime'
 TAIPEI = timezone(timedelta(hours=8), 'Asia/Taipei')
 TARGETS = {'heart': 50, 'follow': 3}
+REWARD_KEYS = ('claim', 'thumbs', 'post')
+SETTING_KEYS = ('heart', 'follow') + REWARD_KEYS
+DEFAULT_SETTINGS = {'heart': True, 'follow': True, 'claim': False, 'thumbs': False, 'post': False}
 
 
 def taipei_now():
@@ -102,13 +105,76 @@ class Store:
 
     def day_targets(self, day):
         """Daily goal; raised by an extra manual round, otherwise the default 50/3."""
+        enabled = self.settings()
+        return {kind: (n if enabled[kind] else 0) for kind, n in self._raw_targets(day).items()}
+
+    def _raw_targets(self, day):
         row = self.db.execute('SELECT value FROM metadata WHERE key=?', ('targets:' + day,)).fetchone()
         return json.loads(row[0]) if row else dict(TARGETS)
+
+    def _meta(self, key, default=None):
+        row = self.db.execute('SELECT value FROM metadata WHERE key=?', (key,)).fetchone()
+        return row[0] if row else default
+
+    def _set_meta(self, key, value):
+        with self.db:
+            self.db.execute('INSERT OR REPLACE INTO metadata VALUES (?,?)', (key, value))
+
+    def settings(self):
+        """Which daily items are enabled; missing or corrupt data falls back to the defaults."""
+        result = dict(DEFAULT_SETTINGS)
+        try:
+            saved = json.loads(self._meta('settings', '{}'))
+            if isinstance(saved, dict):
+                result.update({k: bool(v) for k, v in saved.items() if k in SETTING_KEYS})
+        except ValueError:
+            pass
+        return result
+
+    def set_settings(self, values):
+        merged = self.settings()
+        merged.update({k: bool(v) for k, v in values.items() if k in SETTING_KEYS})
+        self._set_meta('settings', json.dumps(merged))
+
+    def reward_done(self, day, name):
+        return self._meta(f'reward:{day}:{name}') is not None
+
+    def mark_reward(self, day, name, value='done'):
+        self._set_meta(f'reward:{day}:{name}', value)
+
+    def reward_attempts(self, day, name):
+        return int(self._meta(f'attempt:{day}:{name}', '0'))
+
+    def add_reward_attempt(self, day, name):
+        count = self.reward_attempts(day, name) + 1
+        self._set_meta(f'attempt:{day}:{name}', str(count))
+        return count
+
+    def rewards_pending(self, day):
+        enabled = self.settings()
+        return [name for name in REWARD_KEYS if enabled[name] and not self.reward_done(day, name)]
+
+    def warnings(self):
+        try:
+            data = json.loads(self._meta('warnings', '{}'))
+            return data if isinstance(data, dict) else {}
+        except ValueError:
+            return {}
+
+    def set_warning(self, code, message):
+        data = self.warnings()
+        data[code] = message
+        self._set_meta('warnings', json.dumps(data, ensure_ascii=False))
+
+    def clear_warning(self, code):
+        data = self.warnings()
+        if data.pop(code, None) is not None:
+            self._set_meta('warnings', json.dumps(data, ensure_ascii=False))
 
     def add_round(self, day):
         """One more full round on top of what is already confirmed today."""
         done = self.progress(day)
-        targets = {kind: max(done[kind], self.day_targets(day)[kind]) + n for kind, n in TARGETS.items()}
+        targets = {kind: max(done[kind], self._raw_targets(day)[kind]) + n for kind, n in TARGETS.items()}
         with self.db:
             self.db.execute('INSERT OR REPLACE INTO metadata VALUES (?,?)', ('targets:' + day, json.dumps(targets)))
         return targets
