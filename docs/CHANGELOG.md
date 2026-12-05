@@ -1,5 +1,15 @@
 # CHANGELOG — Civit helper
 
+## 2026-12-05 — 每日獎勵擴充（0.3.0）
+
+- 新增 GUI 勾選：愛心、追蹤（預設勾，行為不變）、Claim Buzz、點 👍 十張、發一篇 Post（預設不勾）。設定存於 `state.db` metadata；未勾的愛心／追蹤目標讀取時歸零，`add_round` 仍用原始目標。
+- 擴充功能新增命令 `rewardsProgress`（讀 dashboard Blue 進度，必須先確認 Blue 選取才解析）、`claimBuzz`、`thumbsUp`、`startPost`、`publishPost`；`civit_helper/rewards.py` 於愛心／追蹤之後執行，各項獨立，失敗只寫紀錄。
+- 警告：無圖可發、👍 不足 10 張 → GUI 紅字橫幅＋執行紀錄；條件恢復自動清除。
+- 設計／計畫／調查：`docs/superpowers/specs/2026-12-05-daily-rewards-design.md`、`docs/superpowers/plans/2026-12-05-daily-rewards.md`、`docs/2026-12-05-rewards-recon.md`。
+- 驗證（本機）：完整 unittest 108 項通過（含 playwright fixture）。**真實網站尚未驗證**：Claim 點擊、👍 實際請求、Post 編輯頁與 Publish 判斷、發布後 dashboard 進度——見調查文件第 4 節。
+- 需在 `chrome://extensions` 重新載入擴充功能（0.3.0）。
+- 註：`extension/manifest.json`（0.2.6→0.3.0）與 `README.md` 含其他對話尚未提交的 0.2.6 變更，本輪未一併提交。
+
 ## 2026-11-09 — 修正愛心被誤擋（Civitai 端點改名）
 
 - 症狀：排程 run 72、手動 run 73/74 皆以「按鈕請求與預定圖片或作者不一致」中止，愛心 0。

@@ -81,7 +81,7 @@ def launch():
             finally:
                 store.close()
             done, goal = data['progress'], data['targets']
-            if data['pending'] == 0 and all(done[k] >= goal[k] for k in goal):
+            if data['pending'] == 0 and not data['rewards_pending'] and all(done[k] >= goal[k] for k in goal):
                 if not messagebox.askyesno(
                         '今天已執行過',
                         f'今天已完成：愛心 {done["heart"]}、追蹤 {done["follow"]}。\n\n'

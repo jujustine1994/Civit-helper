@@ -7,12 +7,27 @@ import time
 
 from civit_helper.state import (RUNTIME, RunLock, Store, BusyError, TARGETS,
                                 setup_logging, taipei_now)
-from civit_helper.core import execute, automatic_allowed
+from civit_helper.core import execute, automatic_allowed, is_done_today, nothing_selected
 
 
 def output(value):
     if sys.stdout:
         print(json.dumps(value, ensure_ascii=True), flush=True)
+
+
+def run_daily_rewards(store, site, day):
+    """Optional rewards after the main task. Never changes the main result; returns text to append."""
+    if not store.rewards_pending(day):
+        return ''
+    from civit_helper.history import REWARD_MARK
+    from civit_helper.rewards import run_rewards
+    try:
+        lines = run_rewards(store, site, day)
+    except Exception as exc:  # noqa: BLE001 - the main task already finished and is saved
+        logging.warning('daily rewards stopped: %s', type(exc).__name__)
+        safe = str(exc) if type(exc).__module__ in ('civit_helper.site', 'civit_helper.core') else type(exc).__name__
+        lines = [f'每日獎勵中止（{safe}）']
+    return REWARD_MARK + '；'.join(lines) if lines else ''
 
 
 def main(argv=None):
@@ -52,8 +67,15 @@ def main(argv=None):
             setup_logging(args.source + '/' + args.command)
             store = Store()
             day = taipei_now().date().isoformat()
-            done_today = (args.command == 'run' and not store.pending()
-                          and all(store.progress(day)[k] >= n for k, n in store.day_targets(day).items()))
+            if args.command == 'run' and nothing_selected(store):
+                message = '尚未勾選任何每日項目（愛心、追蹤、Claim Buzz、👍、Post），本次不執行。'
+                run_id = store.start_run(args.source + '/' + args.command)
+                store.end_run(run_id, 'complete', message)
+                from civit_helper.history import write_history
+                write_history(store)
+                output({'status': 'complete', 'message': message, 'progress': store.progress(day)})
+                return 0
+            done_today = args.command == 'run' and is_done_today(store, day)
             if done_today and args.extra_round and args.source == 'manual':
                 targets = store.add_round(day)
                 logging.info('extra round requested; today targets=%s', targets)
@@ -124,6 +146,8 @@ def main(argv=None):
                                       'diagnostic': diagnostic}
                         else:
                             result = execute(store, site)
+                            if result['status'] in ('complete', 'partial', 'stalled'):
+                                result['message'] += run_daily_rewards(store, site, day)
             except Exception as exc:
                 from civit_helper.site import VerificationRequired
                 if isinstance(exc, LoginRequired):

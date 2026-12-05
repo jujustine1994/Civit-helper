@@ -43,6 +43,13 @@ class HistoryTests(unittest.TestCase):
         self.assertIn('2026-10-20 04:00 | 排程 | ✅ 完成 | +3 | +1', text)
         self.assertNotIn('run_id', text)
 
+    def test_reward_lines_show_in_note_even_when_complete(self):
+        run = dict(self.store.history()[1])
+        run['message'] = '當日任務已完成。｜獎勵：Claim Buzz：已領取（25/25）；👍：新增 10 張'
+        self.assertEqual(row_fields(run)['note'], 'Claim Buzz：已領取（25/25）；👍：新增 10 張')
+        run['status'] = 'partial'
+        self.assertIn('獎勵：', row_fields(run)['note'])
+
 
 if __name__ == '__main__':
     unittest.main()

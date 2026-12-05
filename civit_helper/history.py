@@ -4,6 +4,7 @@ from datetime import datetime
 from .state import RUNTIME
 
 HISTORY_FILE = RUNTIME / '執行紀錄.txt'
+REWARD_MARK = '｜獎勵：'
 SOURCES = {'scheduled': '排程', 'manual': '手動'}
 RESULTS = {'complete': '✅ 完成', 'partial': '⚠️ 部分完成', 'stalled': '⚠️ 部分完成', 'unconfirmed': '⚠️ 待確認',
            'cancelled': '⏹ 已取消', 'waiting': '⏹ 未到時間', 'interrupted': '⚠️ 中斷', 'running': '▶ 執行中',
@@ -29,7 +30,8 @@ def row_fields(run):
         'day': f"{total['heart']}、{total['follow']}",
         'duration': duration(run['started'], run['ended']),
         # Success needs no explanation; failures keep the reason the tool recorded.
-        'note': '' if run['status'] == 'complete' else run['message'],
+        'note': run['message'].split(REWARD_MARK, 1)[1] if run['status'] == 'complete' and REWARD_MARK in run['message']
+                else '' if run['status'] == 'complete' else run['message'].replace(REWARD_MARK, '；獎勵：'),
     }
 
 

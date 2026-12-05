@@ -16,6 +16,17 @@ def automatic_allowed(now):
     return now.hour == 4 and now.minute < 5
 
 
+def is_done_today(store, day):
+    """Heart/follow goals met (unchecked items count as met), nothing pending, every checked reward done."""
+    return (not store.pending()
+            and all(store.progress(day)[k] >= n for k, n in store.day_targets(day).items())
+            and not store.rewards_pending(day))
+
+
+def nothing_selected(store):
+    return not any(store.settings().values())
+
+
 def execute(store, site, *, now=taipei_now, seconds=1200):
     day = now().date().isoformat()
     targets = store.day_targets(day)

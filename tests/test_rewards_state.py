@@ -68,3 +68,48 @@ class RewardsStateTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class DoneTodayTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.store = Store(Path(self.tmp.name) / 'state.db')
+        self.addCleanup(self.store.close)
+
+    def finish_main(self):
+        for kind, n in (('heart', 50), ('follow', 3)):
+            for i in range(n):
+                self.store.prepare(DAY, kind, f'{kind}{i}')
+                self.store.confirm(DAY, kind, f'{kind}{i}')
+
+    def test_main_complete_but_checked_reward_pending_is_not_done_today(self):
+        from civit_helper.core import is_done_today
+        self.finish_main()
+        self.assertTrue(is_done_today(self.store, DAY))
+        self.store.set_settings({'claim': True})
+        self.assertFalse(is_done_today(self.store, DAY))
+        self.store.mark_reward(DAY, 'claim')
+        self.assertTrue(is_done_today(self.store, DAY))
+
+    def test_unchecked_follow_is_done_without_follows(self):
+        from civit_helper.core import is_done_today
+        self.store.set_settings({'follow': False})
+        for i in range(50):
+            self.store.prepare(DAY, 'heart', str(i))
+            self.store.confirm(DAY, 'heart', str(i))
+        self.assertTrue(is_done_today(self.store, DAY))
+
+    def test_pending_action_is_never_done(self):
+        from civit_helper.core import is_done_today
+        self.finish_main()
+        self.store.prepare(DAY, 'heart', 'x')
+        self.assertFalse(is_done_today(self.store, DAY))
+
+    def test_no_item_selected_detected(self):
+        from civit_helper.core import nothing_selected
+        self.assertFalse(nothing_selected(self.store))
+        self.store.set_settings({'heart': False, 'follow': False})
+        self.assertTrue(nothing_selected(self.store))
+        self.store.set_settings({'post': True})
+        self.assertFalse(nothing_selected(self.store))
