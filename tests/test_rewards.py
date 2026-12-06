@@ -210,6 +210,22 @@ class BridgeSiteRewardTests(unittest.TestCase):
         self.assertIsNone(site.reward_progress())
         site.navigate.assert_called_with('/user/buzz-dashboard')
 
+    def test_reward_progress_reloads_and_retries_when_unreadable(self):
+        site = self.site()
+        error = BridgeError('x')
+        error.code = 'DASHBOARD_UNREADABLE'
+        site.bridge.command.side_effect = [error, error, {'claim': [25, 25], 'thumbs': [40, 40], 'post': [0, 25]}]
+        self.assertEqual(site.reward_progress()['claim'], (25, 25))
+        self.assertEqual(site.navigate.call_count, 3)
+
+    def test_reward_progress_gives_up_after_three_reads(self):
+        site = self.site()
+        error = BridgeError('x')
+        error.code = 'DASHBOARD_UNREADABLE'
+        site.bridge.command.side_effect = [error] * 5
+        self.assertIsNone(site.reward_progress())
+        self.assertEqual(site.bridge.command.call_count, 3)
+
     def test_reward_progress_returns_tuples(self):
         site = self.site()
         site.bridge.command.return_value = {'claim': [0, 25], 'thumbs': [4, 40], 'post': [25, 25]}

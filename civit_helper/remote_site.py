@@ -156,16 +156,18 @@ class BridgeSite(ChromeSite):
 
     def reward_progress(self):
         """Blue 'Ways to earn' progress as {claim|thumbs|post: (done, max)}, or None when it cannot be read."""
-        self.navigate('/user/buzz-dashboard')
-        try:
-            data = self.bridge.command('rewardsProgress', timeout=60, accountId=self.account(), day=self.work_day)
-        except BridgeError as exc:
-            if getattr(exc, 'code', None) == 'DASHBOARD_UNREADABLE':
-                return None
-            self._translate(exc)
-        finally:
-            minimize_windows(self.tool_windows)
-        return {key: tuple(value) for key, value in data.items()}
+        for attempt in range(1, self.PAGE_ATTEMPTS + 1):
+            self.navigate('/user/buzz-dashboard')
+            try:
+                data = self.bridge.command('rewardsProgress', timeout=60, accountId=self.account(), day=self.work_day)
+                return {key: tuple(value) for key, value in data.items()}
+            except BridgeError as exc:
+                if getattr(exc, 'code', None) != 'DASHBOARD_UNREADABLE':
+                    self._translate(exc)
+                logging.warning('dashboard 讀不到 Blue 進度（第 %s 次）', attempt)  # read-only: reload and retry
+            finally:
+                minimize_windows(self.tool_windows)
+        return None
 
     def claim_buzz(self):
         self.navigate('/generate')

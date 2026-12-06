@@ -129,8 +129,16 @@ export async function execute(cmd) {
       .find(label => label.textContent.trim() === 'Blue');
     const isBlue = () => Boolean(blueLabel()?.parentElement.querySelector('input[type="radio"]')?.checked);
     if (!await poll(blueLabel)) unreadable();
-    if (!isBlue()) blueLabel().click();
-    if (!await poll(() => isBlue() && leaf(/^Ways to earn Blue Buzz$/))) unreadable();
+    // A click made before the page hydrates is lost, so press Blue again every few seconds until it sticks.
+    let lastClick = 0;
+    const ready = () => {
+      if (!isBlue()) {
+        if (Date.now() - lastClick > 2500) { lastClick = Date.now(); blueLabel()?.click(); }
+        return false;
+      }
+      return leaf(/^Ways to earn Blue Buzz$/);
+    };
+    if (!await poll(ready)) unreadable();
     const rows = {claim: /^By claiming it daily/, thumbs: /^For feedback given on the generator$/,
       post: /^For the first image post/};
     const result = {};

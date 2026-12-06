@@ -6,6 +6,8 @@
 - 修正：`BridgeSite.apply`（`remote_site.py`）遇到 `BUTTON_MISSING` 時重新載入該頁再試，最多 3 次（`PAGE_ATTEMPTS`，即首次＋重整 2 次）。`BUTTON_MISSING` 一律發生在點擊之前，重試不會重複送出。每次重試前重查愛心／追蹤狀態、重查執行時窗；其他錯誤（如 `AMBIGUOUS`）不重試。3 次都失敗仍照舊中止、保留進度。
 - 驗證：完整 unittest 113 項通過（新增 5 項）。真實網站待下次排程確認。
 - 真實網站驗證紀錄：run 105（手動）Claim Buzz 25/25、👍 10/10 經 dashboard 核對成功；Post 尚未實測。
+- 追加（同日）：手動 run 107 的獎勵結果出現「未能以 dashboard 核對」。實測同一流程連讀 3 次，2 次成功、1 次 `DASHBOARD_UNREADABLE`，判斷為頁面尚未載入完成就按 Blue、點擊落空。修正：`rewardsProgress` 每 2.5 秒重按 Blue 直到選取成功；`BridgeSite.reward_progress` 讀不到時重新載入再讀，最多 3 次（唯讀，可安全重試）。測試 115 項通過。需在 `chrome://extensions` 重新載入擴充功能。
+- 注意：run 107 的 Post 顯示 `timeout`（等了 300 秒仍未確認發布），dashboard Post 仍 0/25，原因待查，Post 流程尚未驗證成功。
 
 ## 2026-12-05 — 修正圖片來源端點改名（trpc → trpc-go）
 
