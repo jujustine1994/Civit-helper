@@ -25,6 +25,7 @@ def launch():
     style.configure('TLabel', background='#f4f6fa', font=('Microsoft JhengHei UI', 10))
     style.configure('Title.TLabel', font=('Microsoft JhengHei UI', 21, 'bold'))
     style.configure('Progress.TLabel', font=('Microsoft JhengHei UI', 16, 'bold'))
+    style.configure('Rewards.TLabel', font=('Microsoft JhengHei UI', 13, 'bold'))
     style.configure('TButton', font=('Microsoft JhengHei UI', 10), padding=(12, 8))
     frame = ttk.Frame(root, padding=26)
     frame.pack(fill='both', expand=True)
@@ -32,6 +33,8 @@ def launch():
     ttk.Label(frame, text='日常 Chrome 擴充功能 · 每天 04:00 · 排程前 3 分鐘倒數').pack(anchor='w', pady=(6, 18))
     progress = ttk.Label(frame, style='Progress.TLabel')
     progress.pack(anchor='w')
+    rewards_label = ttk.Label(frame, style='Rewards.TLabel')
+    rewards_label.pack(anchor='w', pady=(4, 0))
     date_label = ttk.Label(frame)
     date_label.pack(anchor='w', pady=(6, 14))
     status = ttk.Label(frame, wraplength=610)
@@ -168,6 +171,12 @@ def launch():
             heart_text = f'{counts["heart"]} / {goal["heart"]}' if enabled['heart'] else '未啟用'
             follow_text = f'{counts["follow"]} / {goal["follow"]}' if enabled['follow'] else '未啟用'
             progress.configure(text=f'❤️ 愛心 {heart_text}     ·     追蹤 {follow_text}')
+            def reward_text(key):
+                if not enabled[key]:
+                    return '未啟用'
+                return '✔ 已完成' if data['rewards_done'][key] else '待執行'
+            rewards_label.configure(text=f'Claim Buzz {reward_text("claim")}     ·     👍 {reward_text("thumbs")}'
+                                         f'     ·     Post {reward_text("post")}')
             if data['warnings']:
                 warning.configure(text='\n'.join('⚠ ' + text for text in data['warnings'].values()))
                 warning.pack(anchor='w', pady=(0, 12), before=options)

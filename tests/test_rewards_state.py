@@ -14,6 +14,12 @@ class RewardsStateTests(unittest.TestCase):
         self.store = Store(Path(self.tmp.name) / 'state.db')
         self.addCleanup(self.store.close)
 
+    def test_status_reports_which_rewards_are_done_today(self):
+        day = self.store.status()['day']
+        self.assertEqual(self.store.status()['rewards_done'], {'claim': False, 'thumbs': False, 'post': False})
+        self.store.mark_reward(day, 'claim')
+        self.assertEqual(self.store.status()['rewards_done'], {'claim': True, 'thumbs': False, 'post': False})
+
     def test_defaults_when_missing(self):
         self.assertEqual(self.store.settings(), DEFAULT_SETTINGS)
         self.assertEqual(DEFAULT_SETTINGS, {'heart': True, 'follow': True, 'claim': False, 'thumbs': False, 'post': False})

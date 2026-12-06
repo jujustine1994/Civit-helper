@@ -248,4 +248,5 @@ class Store:
                 'pending': len(self.pending()),
                 'settings': self.settings(), 'warnings': self.warnings(),
                 'rewards_pending': self.rewards_pending(taipei_now().date().isoformat()),
+                'rewards_done': {name: self.reward_done(taipei_now().date().isoformat(), name) for name in REWARD_KEYS},
                 'last_run': dict(zip(('started', 'ended', 'source', 'status', 'message'), row)) if row else None}
