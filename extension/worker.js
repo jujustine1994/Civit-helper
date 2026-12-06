@@ -4,6 +4,7 @@ const BASE = 'https://civitai.red';
 let ownedId = null;
 let metadata = null;
 let polling = false;
+const POST_OPS = ['startPost', 'publishPost'];
 const FEED_PATHS = ['/api/trpc/image.getInfinite', '/api/trpc-go/image.getInfinite'];
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const fail = (code, message) => { const error = new Error(message); error.code = code; throw error; };
@@ -119,6 +120,12 @@ export async function dispatch(command) {
     await navigate(command.kind === 'heart' ? '/images/' + command.target : '/user/' + encodeURIComponent(command.username));
   }
   const {tab, marker} = await ownedTab();
+  if (POST_OPS.includes(command.op)) {
+    // A minimized window is not rendered, and the site then skips importing the generator image into the
+    // new post. Show the tool window (without taking focus) for the Post steps only.
+    try { await chrome.windows.update(tab.windowId, {state: 'normal', focused: false}); } catch { /* ownership is checked above */ }
+    await sleep(1500);
+  }
   const results = await chrome.scripting.executeScript({target: {tabId: tab.id}, world: 'MAIN',
     func: runPageCommand, args: [{...command, marker}]});
   const result = results[0]?.result;
@@ -133,7 +140,6 @@ export async function dispatch(command) {
       if (/^\/posts\/\d+/.test(path) && current.status === 'complete') break;
       await sleep(300);
     }
-    await keepMinimized(tab.windowId);
     await ownedTab();
     if (!/^\/posts\/\d+/.test(path)) fail('POST_PAGE_MISSING', '按下 Post 後沒有進入貼文編輯頁，停止。');
   }

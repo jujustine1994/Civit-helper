@@ -152,7 +152,8 @@ class BridgeSite(ChromeSite):
         except BridgeError as exc:
             self._translate(exc)
         finally:
-            minimize_windows(self.tool_windows)
+            if op not in ('startPost', 'publishPost'):  # the Post steps need the window shown; create_post re-minimizes
+                minimize_windows(self.tool_windows)
 
     def reward_progress(self):
         """Blue 'Ways to earn' progress as {claim|thumbs|post: (done, max)}, or None when it cannot be read."""
@@ -179,18 +180,21 @@ class BridgeSite(ChromeSite):
 
     def create_post(self):
         """Tick one generated image, press Post, then wait for Publish to become clickable and press it once."""
-        self.navigate('/generate')
-        started = self._reward_command('startPost', write=True)
-        if not started.get('started'):
-            return {'noImage': True, 'state': None}
-        end = time.monotonic() + self.POST_WAIT_SECONDS
-        while True:
-            reply = self._reward_command('publishPost', write=True, waitMs=50000, timeout=90)
-            if reply['state'] != 'waiting':
-                return {'noImage': False, 'state': reply['state']}
-            logging.info('Publish 尚未可按：%s', reply.get('diag'))
-            if time.monotonic() >= end:
-                return {'noImage': False, 'state': 'timeout'}
+        try:
+            self.navigate('/generate')
+            started = self._reward_command('startPost', write=True)
+            if not started.get('started'):
+                return {'noImage': True, 'state': None}
+            end = time.monotonic() + self.POST_WAIT_SECONDS
+            while True:
+                reply = self._reward_command('publishPost', write=True, waitMs=50000, timeout=90)
+                if reply['state'] != 'waiting':
+                    return {'noImage': False, 'state': reply['state']}
+                logging.info('Publish 尚未可按：%s', reply.get('diag'))
+                if time.monotonic() >= end:
+                    return {'noImage': False, 'state': 'timeout'}
+        finally:
+            minimize_windows(self.tool_windows)
 
     def inspect(self):
         result = {'browser_mode': 'daily_chrome_extension', 'frontend_observed': bool(self.client_headers),

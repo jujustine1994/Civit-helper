@@ -9,6 +9,8 @@
 - 追加（同日）：手動 run 107 的獎勵結果出現「未能以 dashboard 核對」。實測同一流程連讀 3 次，2 次成功、1 次 `DASHBOARD_UNREADABLE`，判斷為頁面尚未載入完成就按 Blue、點擊落空。修正：`rewardsProgress` 每 2.5 秒重按 Blue 直到選取成功；`BridgeSite.reward_progress` 讀不到時重新載入再讀，最多 3 次（唯讀，可安全重試）。測試 115 項通過。需在 `chrome://extensions` 重新載入擴充功能。
 - 注意：run 107 的 Post 顯示 `timeout`（等了 300 秒仍未確認發布），dashboard Post 仍 0/25，原因待查，Post 流程尚未驗證成功。
 - Post 實測（12-07）：run 107、108 的 Post 都 `timeout`（等 300 秒 Publish 沒變可按）。手動開啟 Helper 留下的草稿 `/posts/32929308/edit`，Publish 為可按狀態，手動點擊後成功發布、dashboard 跳出「25 Buzz has been added」。結論：網站流程正常，問題在工具分頁看不到可按的 Publish。`publishPost` 等待時新增診斷（visibility、Publish 是否存在／disabled），Python 寫入 log（「Publish 尚未可按」）。尚未修正，待下次實測看診斷結果；需重新載入擴充功能。
+- Post 根因（12-07 實測確認）：工具視窗最小化時，Civitai 不會把 generator 的圖片匯入新貼文（草稿 `0 / 20 files`），Publish 永遠是灰的。把頁面報告為「可見」無效（`forceVisible` 保留作為輔助）。修正：`worker.js` 只在 `startPost`／`publishPost` 兩個步驟把工具視窗還原（不搶焦點），`create_post` 結束後再最小化。實測發布成功，耗時 16 秒。副作用：排程跑到 Post 時視窗會在畫面上出現約 1～2 分鐘。愛心、追蹤與其他獎勵的視窗行為不變。
+- 殘留：run 107、108 與測試共留下 4 篇空草稿（無圖片），未發布，可在網站刪除。
 - 發現：Civitai 每日進度約在台灣時間 08:00（UTC 午夜）換日，而排程是 04:00，兩者錯開；手動補跑時 Helper 的「今天」與網站的「今天」不一致（推論，未經官方資料確認）。
 
 ## 2026-12-05 — 修正圖片來源端點改名（trpc → trpc-go）
