@@ -571,6 +571,13 @@ var CivitHelperPage = (() => {
     const publishPost = async () => {
       requirePath(/^\/posts\/\d+/);
       await account();
+      const originalVisibility = document.visibilityState;
+      if (originalVisibility !== "visible") {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event("focus"));
+      }
       const publish = () => [...document.querySelectorAll("button")].find((button) => visible(button) && button.textContent.trim() === "Publish");
       const enabled = (button) => button && !button.disabled && button.getAttribute("data-disabled") !== "true" && button.getAttribute("aria-disabled") !== "true";
       const ready = await poll(() => enabled(publish()) && publish(), waitMs());
@@ -578,7 +585,7 @@ var CivitHelperPage = (() => {
         const button = publish();
         return { state: "waiting", diag: {
           path: location.pathname,
-          visibility: document.visibilityState,
+          originalVisibility,
           publishFound: Boolean(button),
           disabled: button ? button.disabled : null,
           dataDisabled: button ? button.getAttribute("data-disabled") : null,

@@ -229,6 +229,15 @@ export async function execute(cmd) {
   const publishPost = async () => {
     requirePath(/^\/posts\/\d+/);
     await account();
+    // The tool tab lives in a minimized window, so the page reports itself hidden and the site stops
+    // polling the image's processing status; Publish then never turns on. Report it as visible instead.
+    const originalVisibility = document.visibilityState;
+    if (originalVisibility !== 'visible') {
+      Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => 'visible'});
+      Object.defineProperty(document, 'hidden', {configurable: true, get: () => false});
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    }
     const publish = () => [...document.querySelectorAll('button')]
       .find(button => visible(button) && button.textContent.trim() === 'Publish');
     const enabled = button => button && !button.disabled && button.getAttribute('data-disabled') !== 'true'
@@ -238,7 +247,7 @@ export async function execute(cmd) {
     if (!ready) {
       const button = publish();
       // Diagnostics for the caller's log: what the tool tab actually sees while it waits.
-      return {state: 'waiting', diag: {path: location.pathname, visibility: document.visibilityState,
+      return {state: 'waiting', diag: {path: location.pathname, originalVisibility,
         publishFound: Boolean(button), disabled: button ? button.disabled : null,
         dataDisabled: button ? button.getAttribute('data-disabled') : null,
         images: document.querySelectorAll('img').length}};
