@@ -1,4 +1,5 @@
 import json
+import logging
 import threading
 import time
 from urllib.parse import quote
@@ -109,23 +110,34 @@ class BridgeSite(ChromeSite):
     def apply(self, kind, target):
         if self.state(kind, target) is not False:
             raise SiteError('目標已操作或狀態不明，拒絕再次點擊。')
-        args = {'kind': kind, 'target': str(target), 'accountId': self.account(),
-                'day': self.work_day,
-                'expiresAt': min(self.write_expires_at, int((time.time() + 110) * 1000)),
-                'headers': {**self.client_headers, 'x-client-date': str(int(time.time() * 1000))}}
-        if kind == 'follow':
-            args['username'] = self._creator_name(target)
-        if not self.before_write():
-            raise RunWindowExpired()
-        try:
-            result = self.bridge.command('action', timeout=110, **args)
-        except BridgeError as exc:
-            self._translate(exc)
-        finally:
-            minimize_windows(self.tool_windows)
+        account = self.account()
+        username = self._creator_name(target) if kind == 'follow' else None
+        for attempt in range(1, self.PAGE_ATTEMPTS + 1):
+            if attempt > 1 and self.state(kind, target) is not False:
+                raise SiteError('目標已操作或狀態不明，拒絕再次點擊。')
+            args = {'kind': kind, 'target': str(target), 'accountId': account,
+                    'day': self.work_day,
+                    'expiresAt': min(self.write_expires_at, int((time.time() + 110) * 1000)),
+                    'headers': {**self.client_headers, 'x-client-date': str(int(time.time() * 1000))}}
+            if username is not None:
+                args['username'] = username
+            if not self.before_write():
+                raise RunWindowExpired()
+            try:
+                result = self.bridge.command('action', timeout=110, **args)
+                break
+            except BridgeError as exc:
+                # BUTTON_MISSING is raised before any click, so reloading the page and retrying is safe.
+                if getattr(exc, 'code', None) == 'BUTTON_MISSING' and attempt < self.PAGE_ATTEMPTS:
+                    logging.warning('找不到操作入口，重新整理頁面重試（第 %s 次）', attempt)
+                    continue
+                self._translate(exc)
+            finally:
+                minimize_windows(self.tool_windows)
         if not isinstance(result, dict) or result.get('accepted') is not True:
             raise SiteError('未收到可靠的操作成功確認，進度保留。')
 
+    PAGE_ATTEMPTS = 3  # first load plus up to 2 reloads when the heart/follow control is missing
     POST_WAIT_SECONDS = 300  # images need ~2 minutes before Publish becomes clickable
 
     def _reward_command(self, op, *, write=False, timeout=110, **args):
