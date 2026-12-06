@@ -188,6 +188,7 @@ class BridgeSite(ChromeSite):
             reply = self._reward_command('publishPost', write=True, waitMs=50000, timeout=90)
             if reply['state'] != 'waiting':
                 return {'noImage': False, 'state': reply['state']}
+            logging.info('Publish 尚未可按：%s', reply.get('diag'))
             if time.monotonic() >= end:
                 return {'noImage': False, 'state': 'timeout'}
 

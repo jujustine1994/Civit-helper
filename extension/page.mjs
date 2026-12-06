@@ -574,7 +574,17 @@ var CivitHelperPage = (() => {
       const publish = () => [...document.querySelectorAll("button")].find((button) => visible(button) && button.textContent.trim() === "Publish");
       const enabled = (button) => button && !button.disabled && button.getAttribute("data-disabled") !== "true" && button.getAttribute("aria-disabled") !== "true";
       const ready = await poll(() => enabled(publish()) && publish(), waitMs());
-      if (!ready) return { state: "waiting" };
+      if (!ready) {
+        const button = publish();
+        return { state: "waiting", diag: {
+          path: location.pathname,
+          visibility: document.visibilityState,
+          publishFound: Boolean(button),
+          disabled: button ? button.disabled : null,
+          dataDisabled: button ? button.getAttribute("data-disabled") : null,
+          images: document.querySelectorAll("img").length
+        } };
+      }
       windowValid();
       await account();
       ready.click();

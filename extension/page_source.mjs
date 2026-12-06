@@ -235,7 +235,14 @@ export async function execute(cmd) {
       && button.getAttribute('aria-disabled') !== 'true';
     // The caller re-issues this command until the button is ready (images take ~2 minutes to finish loading).
     const ready = await poll(() => enabled(publish()) && publish(), waitMs());
-    if (!ready) return {state: 'waiting'};
+    if (!ready) {
+      const button = publish();
+      // Diagnostics for the caller's log: what the tool tab actually sees while it waits.
+      return {state: 'waiting', diag: {path: location.pathname, visibility: document.visibilityState,
+        publishFound: Boolean(button), disabled: button ? button.disabled : null,
+        dataDisabled: button ? button.getAttribute('data-disabled') : null,
+        images: document.querySelectorAll('img').length}};
+    }
     windowValid();
     await account();
     ready.click(); // Exactly one click.
