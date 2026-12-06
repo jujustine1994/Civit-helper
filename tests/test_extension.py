@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 class ExtensionTests(unittest.TestCase):
     def test_permissions_are_scoped(self):
         manifest = json.loads((ROOT / 'extension/manifest.json').read_text(encoding='utf-8'))
-        self.assertEqual(set(manifest['permissions']), {'scripting', 'storage', 'alarms', 'webRequest'})
+        self.assertEqual(set(manifest['permissions']), {'scripting', 'storage', 'alarms', 'webRequest', 'nativeMessaging'})
         self.assertEqual(set(manifest['host_permissions']), {'https://civitai.red/*', 'http://127.0.0.1:43187/*'})
         self.assertNotIn('externally_connectable', manifest)
 

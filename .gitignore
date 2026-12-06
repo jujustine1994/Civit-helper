@@ -5,5 +5,7 @@ runtime/
 .worktrees/
 extension/local-config.json
 node_modules/
+
+native/com.cth.civit_helper.json
 .env
 *.pem

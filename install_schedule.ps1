@@ -15,3 +15,4 @@ if ($existing) {
 Register-ScheduledTask -TaskName $taskName -Xml $taskDocument.OuterXml -Force | Out-Null
 Get-ScheduledTask -TaskName $taskName | Select-Object TaskName,State
 Get-ScheduledTaskInfo -TaskName $taskName | Select-Object NextRunTime,LastRunTime,LastTaskResult
+& (Join-Path $projectPath 'install_native_host.ps1')

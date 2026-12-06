@@ -25,7 +25,8 @@ async function probe() {
   } catch (error) {
     report.state = 'error';
     report.stage = stage;
-    report.message = error instanceof TypeError ? 'Failed to fetch：本機工具未開啟診斷服務，或本機連線被瀏覽器／網路設定攔截。'
+    // The local tool only listens while a job or diagnostic runs; idle is the normal state.
+    report.message = error instanceof TypeError ? '目前沒有執行中的工作（屬正常）。要測連線，請在 Windows 工具按「連線診斷」後再按這裡。'
       : stage === 'worker' ? '本機連線正常，但擴充功能背景程式沒有回應；請查看卡片的Service Worker錯誤。' : error.message;
   }
   const stored = await chrome.storage.local.get('connectionStatus');
@@ -34,4 +35,18 @@ async function probe() {
   details.value = JSON.stringify(report, null, 2);
 }
 document.getElementById('connect').addEventListener('click', probe);
+
+// Native Messaging host (install_native_host.ps1) opens the desktop window; it never starts a task.
+const openStatus = document.getElementById('openStatus');
+document.getElementById('open').addEventListener('click', async () => {
+  openStatus.textContent = '正在開啟…';
+  try {
+    const reply = await chrome.runtime.sendNativeMessage('com.cth.civit_helper', {action: 'open'});
+    openStatus.textContent = reply?.ok
+      ? (reply.result === 'focused' ? '工具視窗已經開著，已切到前面。' : '已開啟 Civit Helper 視窗。')
+      : '開啟失敗，請直接雙擊專案資料夾的 launch.vbs。';
+  } catch {
+    openStatus.textContent = '尚未安裝開啟功能：請執行一次 install_native_host.ps1，或直接雙擊 launch.vbs。';
+  }
+});
 probe();
