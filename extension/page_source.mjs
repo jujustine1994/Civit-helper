@@ -200,9 +200,23 @@ export async function execute(cmd) {
     if (stopped) result.stopped = stopped;
     return result;
   };
+  // The tool tab lives in a minimized window, so the page reports itself hidden: the generator's image
+  // import into a new post is skipped and Publish never turns on. Report the page as visible instead.
+  // Must run before Post is pressed (the client-side route change keeps this document).
+  const forceVisible = () => {
+    const original = document.visibilityState;
+    if (original !== 'visible') {
+      Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => 'visible'});
+      Object.defineProperty(document, 'hidden', {configurable: true, get: () => false});
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+    }
+    return original;
+  };
   const startPost = async () => {
     requirePath(/^\/generate$/);
     await account();
+    forceVisible();
     // A card's checkbox is the one whose nearest ancestor holding a Like button holds exactly one;
     // the toolbar's select-all checkbox sees the whole queue and is excluded.
     const cardOf = box => {
@@ -229,15 +243,7 @@ export async function execute(cmd) {
   const publishPost = async () => {
     requirePath(/^\/posts\/\d+/);
     await account();
-    // The tool tab lives in a minimized window, so the page reports itself hidden and the site stops
-    // polling the image's processing status; Publish then never turns on. Report it as visible instead.
-    const originalVisibility = document.visibilityState;
-    if (originalVisibility !== 'visible') {
-      Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => 'visible'});
-      Object.defineProperty(document, 'hidden', {configurable: true, get: () => false});
-      document.dispatchEvent(new Event('visibilitychange'));
-      window.dispatchEvent(new Event('focus'));
-    }
+    const originalVisibility = forceVisible();
     const publish = () => [...document.querySelectorAll('button')]
       .find(button => visible(button) && button.textContent.trim() === 'Publish');
     const enabled = button => button && !button.disabled && button.getAttribute('data-disabled') !== 'true'

@@ -546,9 +546,20 @@ var CivitHelperPage = (() => {
       if (stopped) result.stopped = stopped;
       return result;
     };
+    const forceVisible = () => {
+      const original = document.visibilityState;
+      if (original !== "visible") {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event("focus"));
+      }
+      return original;
+    };
     const startPost = async () => {
       requirePath(/^\/generate$/);
       await account();
+      forceVisible();
       const cardOf = (box) => {
         for (let node = box.parentElement; node; node = node.parentElement) {
           const n = node.querySelectorAll('button[aria-label="Like"]').length;
@@ -571,13 +582,7 @@ var CivitHelperPage = (() => {
     const publishPost = async () => {
       requirePath(/^\/posts\/\d+/);
       await account();
-      const originalVisibility = document.visibilityState;
-      if (originalVisibility !== "visible") {
-        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
-        Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
-        document.dispatchEvent(new Event("visibilitychange"));
-        window.dispatchEvent(new Event("focus"));
-      }
+      const originalVisibility = forceVisible();
       const publish = () => [...document.querySelectorAll("button")].find((button) => visible(button) && button.textContent.trim() === "Publish");
       const enabled = (button) => button && !button.disabled && button.getAttribute("data-disabled") !== "true" && button.getAttribute("aria-disabled") !== "true";
       const ready = await poll(() => enabled(publish()) && publish(), waitMs());
