@@ -11,7 +11,7 @@
 ## ✅ 2026-10-20～21 使用體驗
 
 - 今天已完成時按「立即執行」：以前不寫紀錄，看起來沒反應；現在記「今天已完成」，GUI 再問是否加跑一整輪（目標以 `metadata` 的 `targets:<day>` 存，例如 100/6；排程永不加跑，隔天回 50/3）。
-- 給人看的紀錄：`runtime/執行紀錄.txt` 與 GUI「查看執行紀錄」表格；`civit.log` 保留為技術 log 分頁。
+- 給人看的紀錄：GUI「查看執行紀錄」表格（2026-12-07 起不再產生 `執行紀錄.txt`）；`civit.log` 保留為技術 log 分頁。
 - 擴充功能閒置時的「Failed to fetch」改為「目前沒有執行中的工作（屬正常）」（worker 狀態 `idle`、popup 同步）。
 - Bridge 先監聽、再開 Chrome：實測工具視窗在 Chrome 啟動 8 秒後出現（原 24～33 秒）。
 - 公版模板 review（`~/.claude/project-rules/windows-tool/chrome-extension-bridge/`）已交給使用者；重點：`keepMinimized` 實測無效、`querySelector` 需唯一性檢查、切換型按鈕不可重試點擊。

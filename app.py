@@ -71,8 +71,6 @@ def main(argv=None):
                 message = '尚未勾選任何每日項目（愛心、追蹤、Claim Buzz、👍、Post），本次不執行。'
                 run_id = store.start_run(args.source + '/' + args.command)
                 store.end_run(run_id, 'complete', message)
-                from civit_helper.history import write_history
-                write_history(store)
                 output({'status': 'complete', 'message': message, 'progress': store.progress(day)})
                 return 0
             done_today = args.command == 'run' and is_done_today(store, day)
@@ -88,8 +86,6 @@ def main(argv=None):
                 run_id = store.start_run(args.source + '/' + args.command)
                 store.end_run(run_id, 'complete', message)
                 logging.info('run_id=%s already complete today; nothing to do', run_id)
-                from civit_helper.history import write_history
-                write_history(store)
                 output({'status': 'complete', 'message': message, 'progress': counts})
                 return 0
             run_id = store.start_run(args.source + '/' + args.command)
@@ -163,9 +159,6 @@ def main(argv=None):
                 result = {'status': status, 'message': safe, 'progress': store.progress(day)}
             store.end_run(run_id, result['status'], result['message'])
             logging.info('run_id=%s result=%s', run_id, json.dumps(result, ensure_ascii=False))
-            if args.command == 'run':
-                from civit_helper.history import write_history
-                write_history(store)
             output(result)
             return 0 if result['status'] in ('complete', 'ready', 'setup_required') else 2
     except BusyError as exc:

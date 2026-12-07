@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from civit_helper.history import format_history, last_run_line, row_fields
+from civit_helper.history import last_run_line, row_fields
 from civit_helper.state import Store
 
 
@@ -51,9 +51,6 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual((ok['source'], ok['result'], ok['heart'], ok['duration'], ok['note']),
                          ('排程', '✅ 完成', '+3', '8分12秒', ''))
         self.assertEqual((failed['result'], failed['note']), ('❌ 失敗', '工具分頁載入逾時'))
-        text = format_history(self.store.history())
-        self.assertIn('2026-10-20 04:00 | 排程 | ✅ 完成 | +3 | +1', text)
-        self.assertNotIn('run_id', text)
 
     def test_reward_lines_show_in_note_even_when_complete(self):
         run = dict(self.store.history()[1])

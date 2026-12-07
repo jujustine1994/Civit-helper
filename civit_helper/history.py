@@ -1,9 +1,6 @@
-"""Human-readable run history (runtime/執行紀錄.txt); civit.log stays the technical log for AI/debugging."""
+"""Human-readable run history for the GUI; civit.log stays the technical log for AI/debugging."""
 from datetime import datetime
 
-from .state import RUNTIME
-
-HISTORY_FILE = RUNTIME / '執行紀錄.txt'
 REWARD_MARK = '｜獎勵：'
 SOURCES = {'scheduled': '排程', 'manual': '手動'}
 RESULTS = {'complete': '✅ 完成', 'partial': '⚠️ 部分完成', 'stalled': '⚠️ 部分完成', 'unconfirmed': '⚠️ 待確認',
@@ -43,23 +40,3 @@ def row_fields(run):
         'note': run['message'].split(REWARD_MARK, 1)[1] if run['status'] == 'complete' and REWARD_MARK in run['message']
                 else '' if run['status'] == 'complete' else run['message'].replace(REWARD_MARK, '；獎勵：'),
     }
-
-
-def format_history(runs):
-    lines = ['Civit Helper 執行紀錄（最新在上）',
-             '時間 | 方式 | 結果 | 這次愛心 | 這次追蹤 | 當日累計（愛心、追蹤） | 耗時 | 說明', '']
-    for run in runs:
-        f = row_fields(run)
-        lines.append(' | '.join([f['time'], f['source'], f['result'], f['heart'], f['follow'],
-                                 f['day'], f['duration'], f['note']]).rstrip(' |'))
-    if not runs:
-        lines.append('尚無執行紀錄。')
-    return '\n'.join(lines) + '\n'
-
-
-def write_history(store):
-    try:
-        RUNTIME.mkdir(exist_ok=True)
-        HISTORY_FILE.write_text(format_history(store.history()), encoding='utf-8-sig')
-    except OSError:
-        pass  # The human summary must never break a run.
