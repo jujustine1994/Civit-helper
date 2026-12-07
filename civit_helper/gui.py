@@ -4,6 +4,7 @@ import sys
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+from .history import last_run_line
 from .state import ROOT, RUNTIME, Store, taipei_now
 
 LABELS = {'running': '執行中', 'complete': '今日已完成', 'partial': '部分完成，等待補跑',
@@ -39,6 +40,8 @@ def launch():
     date_label.pack(anchor='w', pady=(6, 14))
     status = ttk.Label(frame, wraplength=610)
     status.pack(anchor='w')
+    last_run_label = ttk.Label(frame, foreground='#566274')
+    last_run_label.pack(anchor='w', pady=(2, 0))
     detail = ttk.Label(frame, wraplength=610)
     detail.pack(anchor='w', pady=(6, 16))
     warning = ttk.Label(frame, wraplength=610, foreground='#b00020', font=('Microsoft JhengHei UI', 10, 'bold'))
@@ -185,6 +188,7 @@ def launch():
             date_label.configure(text=f'台灣日期：{data["day"]}   ·   待確認操作：{data["pending"]}')
             run = data['last_run']
             status.configure(text=LABELS.get(run['status'], run['status']) if run else '請先在日常 Chrome 載入擴充功能並登入 Civitai。')
+            last_run_label.configure(text=last_run_line(run))
             if run:
                 detail.configure(text=run['message'])
             child = state['child']

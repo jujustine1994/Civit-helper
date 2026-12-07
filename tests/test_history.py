@@ -2,8 +2,20 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from civit_helper.history import format_history, row_fields
+from civit_helper.history import format_history, last_run_line, row_fields
 from civit_helper.state import Store
+
+
+class LastRunLineTests(unittest.TestCase):
+    def test_summarizes_latest_run(self):
+        run = {'started': '2026-12-07T04:00:01.844+08:00', 'ended': '2026-12-07T04:03:20.105+08:00',
+               'source': 'scheduled/run', 'status': 'complete'}
+        self.assertEqual(last_run_line(run), '上次執行：12-07 04:00 · 排程 · ✅ 完成 · 耗時 3分18秒')
+
+    def test_running_and_missing(self):
+        self.assertIn('耗時 —', last_run_line({'started': '2026-12-07T04:00:01+08:00', 'ended': None,
+                                             'source': 'manual', 'status': 'running'}))
+        self.assertEqual(last_run_line(None), '')
 
 
 class HistoryTests(unittest.TestCase):

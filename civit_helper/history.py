@@ -18,6 +18,16 @@ def duration(started, ended):
     return f'{seconds // 60}分{seconds % 60:02d}秒' if seconds >= 60 else f'{seconds}秒'
 
 
+def last_run_line(run):
+    """One-line summary of the latest run for the GUI cover; needs only started/ended/source/status."""
+    if not run:
+        return ''
+    when = run['started'][5:16].replace('T', ' ')
+    source = run['source'].split('/')[0]  # the runs table stores e.g. 'scheduled/run'
+    result = RESULTS.get(run['status'], run['status'])
+    return f"上次執行：{when} · {SOURCES.get(source, source)} · {result} · 耗時 {duration(run['started'], run['ended'])}"
+
+
 def row_fields(run):
     total = run['day_total']
     return {
