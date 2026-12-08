@@ -1,5 +1,6 @@
 import json
 from .bridge import Bridge, BridgeError
+from .i18n import msg, render
 from .daily_chrome import DailyChrome
 from .state import RUNTIME, taipei_now
 
@@ -11,10 +12,10 @@ def check_connection(timeout=180):
         try:
             pong = bridge.command('ping', timeout=timeout)
             if not isinstance(pong, dict) or not isinstance(pong.get('version'), str):
-                raise BridgeError('擴充功能回應格式不符，請重新載入 0.2.1 或更新版本。')
-            report.update(status='ready', message='擴充功能連線成功；這次僅測試連線，未操作 Civitai。', extension=pong)
+                raise BridgeError(msg('diag.bad_response'))
+            report.update(status='ready', message=msg('diag.ok'), extension=pong)
         except BridgeError as exc:
-            message = '擴充功能仍使用舊程式，請在卡片按重新載入，確認版本 0.2.1。' if getattr(exc, 'code', '') == 'INVALID_COMMAND' else str(exc)
+            message = msg('diag.old_extension') if getattr(exc, 'code', '') == 'INVALID_COMMAND' else str(exc)
             report.update(status='error', message=message)
         report['transport'] = bridge.diagnostics()
     RUNTIME.mkdir(exist_ok=True)

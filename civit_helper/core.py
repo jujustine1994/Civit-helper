@@ -2,6 +2,7 @@ import logging
 import random
 import time
 
+from .i18n import msg
 from .state import TAIPEI, taipei_now
 
 
@@ -46,17 +47,17 @@ def execute(store, site, *, now=taipei_now, seconds=1200):
 
     for original_day, kind, target in store.pending():
         if expired():
-            return result('partial', '已達時間上限或跨日，保留進度等待補跑。')
+            return result('partial', msg('core.partial_time'))
         state = site.state(kind, target)
         if state is True:
             store.confirm(original_day, kind, target)
         elif state is False:
             store.discard_pending(kind, target)
         else:
-            return result('unconfirmed', '有操作結果無法確認，已停止，避免重複點擊。')
+            return result('unconfirmed', msg('core.unconfirmed_pending'))
 
     if all(store.progress(day)[k] >= n for k, n in targets.items()):
-        return result('complete', '當日任務已完成。')
+        return result('complete', msg('core.complete_today'))
 
     checked = {'heart': set(), 'follow': set()}
     for batch in site.candidates():
@@ -64,7 +65,7 @@ def execute(store, site, *, now=taipei_now, seconds=1200):
         for candidate in batch:
             for kind, key in [('heart', 'image'), ('follow', 'author')]:
                 if expired():
-                    return result('partial', '已達時間上限或跨日，保留進度等待補跑。')
+                    return result('partial', msg('core.partial_time'))
                 target = str(candidate.get(key) or '')
                 if (not target or store.progress(day)[kind] >= targets[kind]
                         or target in checked[kind] or store.seen(kind, target)
@@ -75,20 +76,20 @@ def execute(store, site, *, now=taipei_now, seconds=1200):
                 if before is True:
                     continue
                 if before is not False:
-                    return result('unconfirmed', '無法辨識操作前狀態，已停止。')
+                    return result('unconfirmed', msg('core.unconfirmed_before'))
                 if expired():
-                    return result('partial', '已達時間上限或跨日，保留進度等待補跑。')
+                    return result('partial', msg('core.partial_time'))
                 store.prepare(day, kind, target)
                 try:
                     site.apply(kind, target)
                 except RunWindowExpired:
                     store.discard_pending(kind, target)
-                    return result('partial', '點擊前已跨日或達時間上限，未送出操作，等待補跑。')
+                    return result('partial', msg('core.partial_before_click'))
                 after = site.state(kind, target)
                 if after is not True:
-                    return result('unconfirmed', '網站尚未確認成功，保留操作供下次核對。')
+                    return result('unconfirmed', msg('core.unconfirmed_site'))
                 store.confirm(day, kind, target)
                 logging.info('progress %s', store.progress(day))
             if all(store.progress(day)[k] >= n for k, n in targets.items()):
-                return result('complete', f'愛心 {targets["heart"]}/{targets["heart"]}、追蹤 {targets["follow"]}/{targets["follow"]}，當日任務已完成。')
-    return result('stalled', '搜尋流程停滯或來源已用盡，任務未完成，稍後將重試。')
+                return result('complete', msg('core.complete_counts', heart=targets["heart"], follow=targets["follow"]))
+    return result('stalled', msg('core.stalled'))

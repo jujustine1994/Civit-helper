@@ -2,6 +2,7 @@ import csv
 import subprocess
 from datetime import datetime, timedelta
 from xml.sax.saxutils import escape
+from .logtext import LOG
 from .state import TAIPEI
 
 TASK_NAME = 'CivitHelper_Daily'
@@ -13,14 +14,14 @@ def task_xml(project, pythonw, user_sid=None):
                                        creationflags=subprocess.CREATE_NO_WINDOW).decode(errors='replace')
         user_sid = next(csv.reader([text.strip()]))[1]
     if not user_sid.startswith('S-1-'):
-        raise ValueError('無法取得目前 Windows 使用者 SID。')
+        raise ValueError(LOG['schedule_sid_missing'])
     now = datetime.now(TAIPEI)
     first = now.replace(hour=4, minute=0, second=0, microsecond=0)
     if first <= now:
         first += timedelta(days=1)
     return f'''<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Civit Helper：僅每天台灣時間 04:00；錯過不自動補跑。</Description></RegistrationInfo>
+  <RegistrationInfo><Description>{LOG["schedule_description"]}</Description></RegistrationInfo>
   <Triggers>
     <CalendarTrigger>
       <StartBoundary>{first.isoformat()}</StartBoundary><Enabled>true</Enabled>

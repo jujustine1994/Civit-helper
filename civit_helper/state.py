@@ -6,6 +6,8 @@ from datetime import datetime, timedelta, timezone
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 
+from .i18n import msg
+
 ROOT = Path(__file__).resolve().parent.parent
 RUNTIME = ROOT / 'runtime'
 TAIPEI = timezone(timedelta(hours=8), 'Asia/Taipei')
@@ -58,7 +60,7 @@ class RunLock:
         except OSError as exc:
             self.file.close()
             self.file = None
-            raise BusyError('工具正在執行或登入中，請稍後再試。') from exc
+            raise BusyError(msg('state.busy')) from exc
         return self
 
     def __exit__(self, *args):
@@ -92,14 +94,34 @@ class Store:
         account = str(account)
         row = self.db.execute("SELECT value FROM metadata WHERE key='account'").fetchone()
         if row and row[0] != account:
-            raise ValueError('登入帳號與本工具綁定帳號不同，已停止以保護既有進度。')
+            raise ValueError(msg('state.account_mismatch'))
         with self.db:
             self.db.execute("INSERT OR IGNORE INTO metadata VALUES ('account', ?)", (account,))
+
+    def reset_day(self, day):
+        """Zero today's heart/follow counters (manual run). Rows stay, so dedupe and history keep working."""
+        marks = self._reset_marks(day) + [taipei_now().isoformat()]
+        self._set_meta('resets:' + day, json.dumps(marks))
+        with self.db:
+            self.db.execute('DELETE FROM metadata WHERE key=?', ('targets:' + day,))
+
+    def _reset_marks(self, day):
+        try:
+            marks = json.loads(self._meta('resets:' + day, '[]'))
+            return marks if isinstance(marks, list) else []
+        except ValueError:
+            return []
+
+    def _counted_since(self, day, upto=None):
+        """Start of the current count: the latest reset not after `upto` (or the latest overall)."""
+        marks = [m for m in self._reset_marks(day) if upto is None or m <= upto]
+        return max(marks) if marks else ''
 
     def progress(self, day):
         result = dict.fromkeys(TARGETS, 0)
         for kind, count in self.db.execute(
-                "SELECT kind,COUNT(*) FROM actions WHERE day=? AND status='confirmed' GROUP BY kind", (day,)):
+                "SELECT kind,COUNT(*) FROM actions WHERE day=? AND status='confirmed' AND confirmed>=? GROUP BY kind",
+                (day, self._counted_since(day))):
             result[kind] = count
         return result
 
@@ -135,6 +157,14 @@ class Store:
         merged = self.settings()
         merged.update({k: bool(v) for k, v in values.items() if k in SETTING_KEYS})
         self._set_meta('settings', json.dumps(merged))
+
+    def language(self):
+        from .i18n import is_supported
+        value = self._meta('language', '')
+        return value if is_supported(value) else ''
+
+    def set_language(self, code):
+        self._set_meta('language', code)
 
     def reward_done(self, day, name):
         return self._meta(f'reward:{day}:{name}') is not None
@@ -206,10 +236,10 @@ class Store:
     def start_run(self, source):
         with self.db:
             # Only called while holding the process lock: no live predecessor exists.
-            self.db.execute("UPDATE runs SET status='interrupted',ended=?,message='程序中斷；下次將先核對待確認操作' WHERE ended IS NULL",
-                            (taipei_now().isoformat(),))
+            self.db.execute("UPDATE runs SET status='interrupted',ended=?,message=? WHERE ended IS NULL",
+                            (taipei_now().isoformat(), msg('run.interrupted')))
             cursor = self.db.execute('INSERT INTO runs(started,source,status,message) VALUES (?,?,?,?)',
-                                     (taipei_now().isoformat(), source, 'running', '執行中'))
+                                     (taipei_now().isoformat(), source, 'running', msg('run.running')))
         return cursor.lastrowid
 
     def end_run(self, run_id, status, message):
@@ -233,8 +263,8 @@ class Store:
                     counts[kind] = count
             # Day total as it stood when this run ended, not the day's final total.
             for kind, count in self.db.execute(
-                    "SELECT kind,COUNT(*) FROM actions WHERE day=? AND status='confirmed' AND confirmed<=? GROUP BY kind",
-                    (started[:10], ended or started)):
+                    "SELECT kind,COUNT(*) FROM actions WHERE day=? AND status='confirmed' AND confirmed>=? AND confirmed<=? GROUP BY kind",
+                    (started[:10], self._counted_since(started[:10], ended or started), ended or started)):
                 total[kind] = count
             result.append({'id': run_id, 'started': started, 'ended': ended, 'source': source.split('/')[0],
                            'status': status, 'message': message, 'added': counts, 'day_total': total})

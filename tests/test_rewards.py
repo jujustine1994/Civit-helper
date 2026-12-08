@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 from civit_helper.bridge import BridgeError
+from civit_helper.i18n import render
 from civit_helper.remote_site import BridgeSite
 from civit_helper.rewards import run_rewards
 from civit_helper.site import SiteError, LoginRequired
@@ -73,26 +74,26 @@ class RewardsTests(unittest.TestCase):
         lines = self.run_rewards()
         self.assertNotIn('claim', self.site.calls)
         self.assertTrue(self.store.reward_done(DAY, 'claim'))
-        self.assertIn('Claim', lines[0])
+        self.assertIn('Claim', render(lines[0]))
 
     def test_claim_not_found_but_dashboard_zero_reports_missing_button(self):
         self.store.set_settings({'claim': True})
         self.site.claim_button = False
         lines = self.run_rewards()
-        self.assertIn('找不到按鈕', lines[0])
+        self.assertIn('找不到按鈕', render(lines[0]))
         self.assertFalse(self.store.reward_done(DAY, 'claim'))
 
     def test_claim_success_confirmed_by_progress_increase(self):
         self.store.set_settings({'claim': True})
         lines = self.run_rewards()
-        self.assertIn('25/25', lines[0])
+        self.assertIn('25/25', render(lines[0]))
         self.assertTrue(self.store.reward_done(DAY, 'claim'))
 
     def test_claim_clicked_but_progress_unchanged_is_not_done(self):
         self.store.set_settings({'claim': True})
         self.site.claim_buzz = lambda: {'found': True, 'clicked': True}
         lines = self.run_rewards()
-        self.assertIn('dashboard 未增加', lines[0])
+        self.assertIn('dashboard 未增加', render(lines[0]))
         self.assertFalse(self.store.reward_done(DAY, 'claim'))
 
     def test_thumbs_fewer_than_ten_sets_warning_and_stays_pending(self):
@@ -100,9 +101,9 @@ class RewardsTests(unittest.TestCase):
         self.site.available_likes = 6
         lines = self.run_rewards()
         self.assertIn('thumbs', self.store.warnings())
-        self.assertIn('生成圖片', self.store.warnings()['thumbs'])
+        self.assertIn('生成圖片', render(self.store.warnings()['thumbs']))
         self.assertFalse(self.store.reward_done(DAY, 'thumbs'))
-        self.assertIn('6', lines[0])
+        self.assertIn('6', render(lines[0]))
 
     def test_thumbs_full_clears_warning_and_counts_existing_likes(self):
         self.store.set_settings({'thumbs': True})
@@ -120,7 +121,7 @@ class RewardsTests(unittest.TestCase):
         self.assertIn('post', self.store.warnings())
         self.assertFalse(self.store.reward_done(DAY, 'post'))
         self.assertEqual(self.store.reward_attempts(DAY, 'post'), 0)
-        self.assertIn('未發布', lines[0])
+        self.assertIn('未發布', render(lines[0]))
 
     def test_post_success_marks_done_and_clears_warning(self):
         self.store.set_settings({'post': True})
@@ -138,7 +139,7 @@ class RewardsTests(unittest.TestCase):
         lines = self.run_rewards()
         self.assertNotIn('post', self.site.calls)
         self.assertEqual(self.store.reward_attempts(DAY, 'post'), 2)
-        self.assertIn('2 次', lines[0])
+        self.assertIn('2 次', render(lines[0]))
 
     def test_post_skipped_when_dashboard_shows_done(self):
         self.store.set_settings({'post': True})
@@ -151,7 +152,7 @@ class RewardsTests(unittest.TestCase):
         self.store.set_settings({'claim': True})
         self.site.dashboard_readable = False
         lines = self.run_rewards()
-        self.assertIn('未能以 dashboard 核對', lines[0])
+        self.assertIn('未能以 dashboard 核對', render(lines[0]))
         self.assertTrue(self.store.reward_done(DAY, 'claim'))
 
     def test_one_reward_exception_does_not_stop_next(self):
@@ -161,7 +162,7 @@ class RewardsTests(unittest.TestCase):
         self.site.claim_buzz = boom
         lines = self.run_rewards()
         self.assertEqual(len(lines), 2)
-        self.assertIn('失敗', lines[0])
+        self.assertIn('失敗', render(lines[0]))
         self.assertTrue(self.store.reward_done(DAY, 'thumbs'))
 
     def test_login_required_is_not_swallowed(self):

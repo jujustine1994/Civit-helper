@@ -6,12 +6,13 @@ main task's result. Success is judged from the Buzz Dashboard progress whenever 
 import logging
 
 from .core import RunWindowExpired
+from .i18n import msg, render
 from .site import SiteError, LoginRequired, VerificationRequired
 
 THUMBS_TARGET = 10
 POST_ATTEMPTS_PER_DAY = 2
-LABELS = {'claim': 'Claim Buzz', 'thumbs': '點 👍', 'post': '發 Post'}
-NO_DASHBOARD = '（未能以 dashboard 核對）'
+LABELS = {'claim': msg('rewards.label.claim'), 'thumbs': msg('rewards.label.thumbs'), 'post': msg('rewards.label.post')}
+NO_DASHBOARD = msg('rewards.no_dashboard')
 
 
 def _base(progress, key):
@@ -22,21 +23,21 @@ def _claim(store, site, day):
     before = site.reward_progress()
     if before and before['claim'][0] >= before['claim'][1]:
         store.mark_reward(day, 'claim')
-        return f'Claim Buzz：今天已領過（{before["claim"][0]}/{before["claim"][1]}）'
+        return msg('rewards.claim_already', done=before["claim"][0], goal=before["claim"][1])
     result = site.claim_buzz()
     if not result.get('found'):
         if before is None:
             store.mark_reward(day, 'claim')
-            return f'Claim Buzz：沒有可領的按鈕，視為已領{NO_DASHBOARD}'
-        return 'Claim Buzz：dashboard 顯示尚未領取，但找不到按鈕，未完成'
+            return msg('rewards.claim_no_button', note=NO_DASHBOARD)
+        return msg('rewards.claim_not_found')
     after = site.reward_progress()
     if after is None:
         store.mark_reward(day, 'claim')
-        return f'Claim Buzz：已點擊{NO_DASHBOARD}'
+        return msg('rewards.claim_clicked', note=NO_DASHBOARD)
     if after['claim'][0] > _base(before, 'claim'):
         store.mark_reward(day, 'claim')
-        return f'Claim Buzz：已領取（{after["claim"][0]}/{after["claim"][1]}）'
-    return 'Claim Buzz：已點擊但 dashboard 未增加，未計為完成'
+        return msg('rewards.claim_done', done=after["claim"][0], goal=after["claim"][1])
+    return msg('rewards.claim_no_increase')
 
 
 def _thumbs(store, site, day):
@@ -46,25 +47,25 @@ def _thumbs(store, site, day):
     if already >= THUMBS_TARGET:
         store.mark_reward(day, 'thumbs')
         store.clear_warning('thumbs')
-        return f'👍：今天已完成（{already}/{THUMBS_TARGET}）'
+        return msg('rewards.thumbs_already', done=already, target=THUMBS_TARGET)
     result = site.thumbs_up(THUMBS_TARGET - already)
     clicked = result.get('clicked', 0)
     total = already + clicked
     note = ''
     after = site.reward_progress()
     if clicked and after is not None and after['thumbs'][0] <= _base(before, 'thumbs'):
-        note = '，但 dashboard 未增加'
+        note = msg('rewards.note_no_increase')
     elif after is None:
         note = NO_DASHBOARD
     if result.get('stopped'):
-        note += '（網站未確認其中一次，已停止）'
+        note += msg('rewards.note_stopped')
     if total >= THUMBS_TARGET:
         store.mark_reward(day, 'thumbs')
         store.clear_warning('thumbs')
-        return f'👍：新增 {clicked} 張，今天共 {total}/{THUMBS_TARGET}{note}'
+        return msg('rewards.thumbs_added', clicked=clicked, total=total, target=THUMBS_TARGET, note=note)
     if not result.get('stopped'):
-        store.set_warning('thumbs', f'👍 今天只按到 {total}/{THUMBS_TARGET} 張：generator 可按的圖不足，請去生成圖片')
-    return f'👍：新增 {clicked} 張，今天共 {total}/{THUMBS_TARGET}（未達 10 張）{note}'
+        store.set_warning('thumbs', msg('warning.thumbs', total=total, target=THUMBS_TARGET))
+    return msg('rewards.thumbs_short', clicked=clicked, total=total, target=THUMBS_TARGET, note=note)
 
 
 def _post(store, site, day):
@@ -72,15 +73,15 @@ def _post(store, site, day):
     if before and before['post'][0] >= before['post'][1]:
         store.mark_reward(day, 'post')
         store.clear_warning('post')
-        return f'Post：今天已發過（{before["post"][0]}/{before["post"][1]}）'
+        return msg('rewards.post_already', done=before["post"][0], goal=before["post"][1])
     try:
         result = site.create_post()
     except Exception:
         store.add_reward_attempt(day, 'post')  # a post may already exist; never loop on it
         raise
     if result['noImage']:
-        store.set_warning('post', '沒有可發布的圖片，Post 未發布：請去 generator 生成圖片')
-        return 'Post：generator 裡沒有可發布的圖片，未發布，請去生成圖片'
+        store.set_warning('post', msg('warning.post_no_image'))
+        return msg('rewards.post_no_image')
     store.add_reward_attempt(day, 'post')
     state = result['state']
     after = site.reward_progress()
@@ -88,16 +89,16 @@ def _post(store, site, day):
         if after['post'][0] > _base(before, 'post') or after['post'][0] >= after['post'][1]:
             store.mark_reward(day, 'post')
             store.clear_warning('post')
-            return f'Post：已發布（{after["post"][0]}/{after["post"][1]}）'
+            return msg('rewards.post_done', done=after["post"][0], goal=after["post"][1])
         if state == 'published':
             store.mark_reward(day, 'post')  # published; the dashboard may simply lag
-            return 'Post：已發布，但 dashboard 尚未顯示獎勵'
-        return f'Post：未能確認發布成功（{state}），dashboard 未增加'
+            return msg('rewards.post_lag')
+        return msg('rewards.post_unconfirmed_dash', state=state)
     if state == 'published':
         store.mark_reward(day, 'post')
         store.clear_warning('post')
-        return f'Post：已發布{NO_DASHBOARD}'
-    return f'Post：未能確認發布成功（{state}）{NO_DASHBOARD}'
+        return msg('rewards.post_published', note=NO_DASHBOARD)
+    return msg('rewards.post_unconfirmed', state=state, note=NO_DASHBOARD)
 
 
 HANDLERS = {'claim': _claim, 'thumbs': _thumbs, 'post': _post}
@@ -108,7 +109,7 @@ def run_rewards(store, site, day):
     lines = []
     for name in store.rewards_pending(day):
         if name == 'post' and store.reward_attempts(day, 'post') >= POST_ATTEMPTS_PER_DAY:
-            lines.append(f'Post：今天已嘗試 {POST_ATTEMPTS_PER_DAY} 次，不再重試，請到網站確認')
+            lines.append(msg('rewards.post_attempts', count=POST_ATTEMPTS_PER_DAY))
             continue
         try:
             lines.append(HANDLERS[name](store, site, day))
@@ -117,9 +118,9 @@ def run_rewards(store, site, day):
         except SiteError as exc:
             if getattr(exc.__cause__, 'code', None) == 'ACCOUNT_CHANGED':
                 raise
-            logging.warning('reward %s failed: %s', name, exc)
-            lines.append(f'{LABELS[name]}失敗：{exc}')
+            logging.warning('reward %s failed: %s', name, render(str(exc), 'zh_tw'))
+            lines.append(msg('rewards.failed_site', name=LABELS[name], reason=str(exc)))
         except Exception as exc:  # noqa: BLE001 - one reward must not stop the next
             logging.warning('reward %s failed: %s', name, type(exc).__name__)
-            lines.append(f'{LABELS[name]}失敗（{type(exc).__name__}）')
+            lines.append(msg('rewards.failed_type', name=LABELS[name], kind=type(exc).__name__))
     return lines

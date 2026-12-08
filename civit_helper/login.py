@@ -3,6 +3,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from .i18n import msg
 from .state import RUNTIME
 
 
@@ -12,7 +13,7 @@ def chrome_path():
             candidate = Path(folder) / 'Google' / 'Chrome' / 'Application' / 'chrome.exe'
             if candidate.is_file():
                 return candidate
-    raise FileNotFoundError('找不到已安裝的 Chrome。')
+    raise FileNotFoundError(msg('login.chrome_missing'))
 
 
 def login_command(chrome, profile):

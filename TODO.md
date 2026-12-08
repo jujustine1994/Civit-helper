@@ -2,7 +2,7 @@
 
 ## 待辦（2026-10-21）
 
-- [ ] **介面多語言（2026-12-07 新增）**：GUI 與使用者看得到的文字（勾選項目、狀態、警告、執行紀錄說明、擴充功能 popup）增加英文（eng）、日文（jpn）、簡體中文，現有為繁體中文。做法待定：文字集中成語言表、GUI 加語言選擇並存在 `state.db` 設定；先把散在 `gui.py`、`rewards.py`、`history.py`、`core.py` 的中文字串抽出，行為不變。
+- [x] 介面多語言已完成（2026-12-08，見 CHANGELOG）；待實測：擴充功能 popup、重啟流程、各語言版面與日文字型。
 
 - [ ] **擴充功能「開啟 Civit Helper」按鈕實測（0.2.6，尚未 commit）**：native host 已登記 HKCU（`install_native_host.ps1` 已執行）；以模擬 Chrome 呼叫（`cmd /d /s /c ""host.bat" origin"`）測過「工具已開著 → focused」。尚未測：使用者重新載入擴充功能後，在工具關閉狀態按按鈕 → 視窗開啟，且 host 結束後 GUI 不被 Chrome 的 job 一起關掉（已加 `CREATE_BREAKAWAY_FROM_JOB`，失敗才退回不含此旗標）。測過再 commit。
 - [ ] **04:00 排程在 Chrome 關閉時自動開啟尚未在排程情境遇過**：手動實測 run_id=37、44 成功；2026-10-21 run_id=47 當時 Chrome 本來就開著（log 無 `daily Chrome was closed`）。下次使用者睡前關 Chrome 後看 log 確認。

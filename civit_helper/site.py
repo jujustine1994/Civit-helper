@@ -11,6 +11,8 @@ from urllib.parse import quote, parse_qs, urlparse
 
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
 
+from .i18n import msg
+from .logtext import LOG
 from .state import RUNTIME
 from .core import RunWindowExpired
 
@@ -32,27 +34,27 @@ class VerificationRequired(SiteError):
 def decode_trpc(payload):
     if isinstance(payload, list):
         if len(payload) != 1:
-            raise SiteError('網站回傳了不符預期的多筆資料，已停止。')
+            raise SiteError(msg('site.multi_rows'))
         payload = payload[0]
     if not isinstance(payload, dict) or 'error' in payload:
-        raise SiteError('網站拒絕資料請求；可能需重新登入或網站介面已變更。')
+        raise SiteError(msg('site.request_refused'))
     try:
         data = payload['result']['data']
     except (KeyError, TypeError) as exc:
-        raise SiteError('網站回應格式已變更，已停止。') from exc
+        raise SiteError(msg('site.format_changed')) from exc
     return data.get('json') if isinstance(data, dict) and 'json' in data else data
 
 
 def reaction_state(data, target):
     if not isinstance(data, dict) or any(
             not isinstance(v, list) or any(not isinstance(x, str) for x in v) for v in data.values()):
-        raise SiteError('無法確認愛心狀態：網站回應格式已變更。')
+        raise SiteError(msg('site.heart_state_format'))
     return 'Heart' in data.get(str(target), [])
 
 
 def follow_state(data, target):
     if not isinstance(data, list) or any(type(x) is not int for x in data):
-        raise SiteError('無法確認追蹤名單：網站回應格式已變更。')
+        raise SiteError(msg('site.follow_list_format'))
     return int(target) in data
 
 
@@ -102,7 +104,7 @@ class ChromeSite:
 
     def _budget(self):
         if time.monotonic() >= self.deadline:
-            raise SiteError('本次執行達時間上限，保留進度等待補跑。')
+            raise SiteError(msg('site.time_limit'))
 
     def _observe(self, response):
         if not response.url.startswith(BASE + '/api/trpc/'):
@@ -127,9 +129,9 @@ class ChromeSite:
     def check_page(self):
         title = self.page.title().lower()
         if any(x in title for x in ('just a moment', 'attention required', 'security verification')):
-            raise VerificationRequired('網站要求人工安全驗證；請使用「登入／重新登入」。')
+            raise VerificationRequired(msg('site.manual_verification'))
         if '/login' in self.page.url or '/auth/signin' in self.page.url:
-            raise LoginRequired('尚未登入或登入已失效，請先使用「登入／重新登入」。')
+            raise LoginRequired(msg('site.login_required'))
 
     def navigate(self, path):
         self._budget()
@@ -137,24 +139,24 @@ class ChromeSite:
         if not self.headed:
             self.check_page()
         if r and r.status >= 400 and not self.headed:
-            raise SiteError(f'網站頁面無法載入（HTTP {r.status}），稍後再試。')
+            raise SiteError(msg('site.page_load', status=r.status))
 
     def _get_json(self, path, params=None, headers=None):
         self._budget()
         r = self.browser.request.get(BASE + path, params=params, headers=headers, timeout=30000)
         if r.status == 401:
-            raise LoginRequired('網站拒絕已登入資料請求，請重新登入或執行網站檢查。')
+            raise LoginRequired(msg('site.session_refused'))
         if r.status in (403, 429):
-            raise VerificationRequired(f'網站限制存取（HTTP {r.status}），已停止；請稍後檢查。')
+            raise VerificationRequired(msg('site.restricted', status=r.status))
         if not r.ok:
-            raise SiteError(f'網站資料請求失敗（HTTP {r.status}），保留進度。')
+            raise SiteError(msg('site.request_failed', status=r.status))
         if 'json' not in r.headers.get('content-type', ''):
-            raise VerificationRequired('網站回傳非資料頁面，可能需要人工驗證。')
+            raise VerificationRequired(msg('site.not_data'))
         return r.json()
 
     def query(self, method, data=None):
         if not self.client_headers:
-            raise SiteError('未取得網站正常資料請求，請執行「檢查網站」。')
+            raise SiteError(msg('site.no_data_request'))
         headers = {**self.client_headers, 'x-client-date': str(int(time.time() * 1000)),
                    'referer': self.page.url}
         params = {'input': json.dumps({'json': data}, separators=(',', ':'))} if data is not None else None
@@ -163,10 +165,10 @@ class ChromeSite:
     def account(self):
         data = self._get_json('/api/auth/session')
         if not isinstance(data, dict) or not isinstance(data.get('user'), dict) or not data['user'].get('id'):
-            raise LoginRequired('尚未登入或登入已失效，請先使用「登入／重新登入」。')
+            raise LoginRequired(msg('site.login_required'))
         account = str(data['user']['id'])
         if self.account_id is not None and self.account_id != account:
-            raise SiteError('執行中登入帳號變更，已停止以保護進度。')
+            raise SiteError(msg('site.account_changed'))
         self.account_id = account
         return account
 
@@ -182,7 +184,7 @@ class ChromeSite:
         if target not in self.usernames:
             data = self.query('user.getCreator', {'id': int(target)})
             if not isinstance(data, dict) or not isinstance(data.get('username'), str):
-                raise SiteError('無法辨識作者，網站資料可能已變更。')
+                raise SiteError(msg('site.author_unknown'))
             self.usernames[target] = data['username']
         return self.usernames[target]
 
@@ -196,7 +198,7 @@ class ChromeSite:
 
     def apply(self, kind, target):
         if self.state(kind, target) is not False:
-            raise SiteError('目標已操作或狀態不明，拒絕再次點擊。')
+            raise SiteError(msg('site.already_done'))
         if kind == 'heart':
             self.navigate('/images/' + str(int(target)))
             button = self._heart_button()
@@ -209,10 +211,10 @@ class ChromeSite:
         else:
             raise ValueError('unknown action kind')
         if button.count() != 1:
-            raise SiteError('找到多個可能按鈕，已停止以避免操作錯誤目標。')
+            raise SiteError(msg('site.multi_buttons'))
         # Recheck after navigating; the UI itself is optimistic and isn't proof.
         if self.state(kind, target) is not False:
-            raise SiteError('操作前狀態已變更，已停止以避免取消既有操作。')
+            raise SiteError(msg('site.state_changed'))
         if not self.before_write():
             raise RunWindowExpired()
         with self.page.expect_response(
@@ -221,23 +223,23 @@ class ChromeSite:
             button.click()
         response = received.value
         if not response.ok:
-            raise SiteError(f'網站未接受操作（HTTP {response.status}），保留待確認紀錄。')
+            raise SiteError(msg('site.action_refused', status=response.status))
         result = decode_trpc(response.json())
         if kind == 'follow' and (not isinstance(result, dict) or result.get('following') is not True):
-            raise SiteError('網站未確認新增追蹤，保留待確認紀錄。')
+            raise SiteError(msg('site.follow_unconfirmed'))
         if kind == 'heart' and result != 'created':
-            raise SiteError('網站未確認新增愛心，保留待確認紀錄。')
+            raise SiteError(msg('site.heart_unconfirmed'))
         self.page.wait_for_timeout(600)
 
     def _batch(self, items):
         batch = []
         for item in items:
             if not isinstance(item, dict) or type(item.get('id')) is not int:
-                raise SiteError('圖片清單格式已變更，停止搜尋。')
+                raise SiteError(msg('site.feed_format'))
             user = item.get('user') or {}
             author = item.get('userId') or user.get('id')
             if type(author) is not int:
-                raise SiteError('圖片缺少可靠的作者識別碼，停止搜尋。')
+                raise SiteError(msg('site.feed_author'))
             if user.get('username'):
                 self.usernames[str(author)] = user['username']
             batch.append({'image': str(item['id']), 'author': str(author)})
@@ -260,13 +262,13 @@ class ChromeSite:
             for _ in range(100):
                 self._budget()
                 if 'browsingLevel' not in self.feed_filters:
-                    raise SiteError('無法確認目前圖片瀏覽範圍，已停止以保留既有內容設定。')
+                    raise SiteError(msg('site.browsing_scope'))
                 params = {**self.feed_filters, 'limit': 50, 'sort': sort, 'period': period, 'types': ['image']}
                 if cursor is not None:
                     params['cursor'] = cursor
                 data = self.query('image.getInfinite', params)
                 if not isinstance(data, dict) or not isinstance(data.get('items'), list):
-                    raise SiteError('網站搜尋結果格式已變更，無法繼續尋找作者。')
+                    raise SiteError(msg('site.search_format'))
                 batch = [x for x in self._batch(data['items']) if x['image'] not in seen]
                 seen.update(x['image'] for x in batch)
                 if batch:
@@ -279,7 +281,7 @@ class ChromeSite:
                 if cursor is None or marker in cursors or stagnant >= 2:
                     break
                 cursors.add(marker)
-        logging.warning('所有搜尋來源停滯或達本次搜尋上限，等待下次補跑。')
+        logging.warning(LOG['search_stalled'])
 
     def inspect(self):
         result = {'background_chrome': not self.headed, 'page_loaded': True,
@@ -296,7 +298,7 @@ class ChromeSite:
         data = self.query('image.getInfinite', {**self.feed_filters, 'limit': 3, 'sort': 'Newest', 'period': 'AllTime', 'types': ['image']})
         batch = self._batch(data.get('items', []))
         if not batch:
-            raise SiteError('只讀檢查沒有取得圖片候選，網站尚未就緒。')
+            raise SiteError(msg('site.no_candidates'))
         result['candidate_count'] = len(batch)
         if batch:
             self.navigate('/images/' + batch[0]['image'])
@@ -310,6 +312,6 @@ class ChromeSite:
             follow_button.first.wait_for(state='visible')
             result['follow_button_count'] = follow_button.count()
             if result['follow_button_count'] != 1:
-                raise SiteError('作者頁面追蹤按鈕不唯一，無法安全執行。')
+                raise SiteError(msg('site.follow_button'))
         result['write_actions_tested'] = False
         return result

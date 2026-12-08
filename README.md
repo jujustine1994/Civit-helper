@@ -30,9 +30,13 @@ Windows 小工具搭配日常 Chrome 擴充功能，每日台灣時間 **04:00**
 
 擴充功能只取得 Civitai 網站、指定本機連接埠及操作工具分頁所需權限，不申請所有網站、cookies 或 debugger 權限。`nativeMessaging` 只用於「開啟 Civit Helper」按鈕：Chrome 透過 HKCU 登錄的 `com.cth.civit_helper`（`native/civit_helper_host.bat` → `civit_helper/native_host.py`）開啟工具視窗，只接受「開啟視窗」一種指令，不能啟動任務；登錄只允許本擴充功能 ID 呼叫，`remove_schedule.ps1` 會一併移除。它不讀取密碼、不自動操作 Google 登入、不修改安全設定。配對設定 `extension/local-config.json` 自動產生，只留本機、不存 Git、不傳網站。請勿分享這個檔案或 `runtime`。
 
+## 介面語言
+
+設定 popup 最上方的 Language 可選繁體中文、简体中文、English、日本語（預設繁中），存於 `state.db`，**重開生效**，同時寫入 `extension/local-config.json` 讓擴充功能 popup 跟著換。執行結果訊息以代碼＋參數存進資料庫（顯示時才翻譯），所以換語言後舊紀錄也會跟著變；語言功能上線前的舊紀錄維持原本的中文。`civit.log` 一律繁中。新增畫面文字走 `civit_helper/locales/*.py` 四個語言檔，`tests/test_i18n.py` 會擋住寫死中文、漏翻與變數不一致。擴充功能內部的中文錯誤訊息只進 log，畫面上由 Python 依錯誤代碼顯示對應語言的訊息。
+
 ## 每日項目（勾選）
 
-視窗上有五個勾選框：愛心 50、追蹤 3 位、領取 Claim Buzz、點 👍 十張、發一篇 Post。愛心與追蹤預設勾選（跟以前一樣）；**後三項預設不勾**，勾了才會在愛心／追蹤之後依序執行。執行中不能更改勾選。五項都不勾，按「立即執行」不會做任何事。
+按視窗上的「設定」開 popup，分頁「每日項目」有五個勾選框（按「儲存」才生效）：愛心 50、追蹤 3 位、領取 Claim Buzz、點 👍 十張、發一篇 Post。愛心與追蹤預設勾選（跟以前一樣）；**後三項預設不勾**，勾了才會在愛心／追蹤之後依序執行。執行中不能更改勾選。五項都不勾，按「立即執行」不會做任何事。
 
 - **Claim Buzz**：`/generate` 左下的 `Claim N Buzz`（N 依會員等級）。按鈕不在就跳過。
 - **點 👍 十張**：在 generator 佇列只點 👍（不是愛心），已按過的不會取消；你手動按過的算在 10 張內。

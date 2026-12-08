@@ -1,5 +1,22 @@
 # CHANGELOG — Civit helper
 
+## 2026-12-08 — 介面多語言（繁中、简中、English、日本語）
+
+- 新增 `civit_helper/i18n.py`（`t()` 查表、`msg()` 產生訊息代碼、`render()` 顯示時翻譯）與 `civit_helper/locales/{zh_tw,zh_cn,en,ja}.py`（各 201 條）。語言存 `state.db` metadata `language`，設定 popup 最上方選擇，重開生效；預設繁中，首次不彈選語言視窗。
+- 已存的訊息（`runs.message`、`warnings`、例外文字）改存 `⟦key|{json}⟧` 代碼，GUI／紀錄表／`app.py` 輸出時才翻譯；舊的純中文紀錄原樣顯示。獎勵分隔符 `REWARD_MARK` 同步改成代碼（相容舊的 `｜獎勵：`）。
+- 擴充功能錯誤：`bridge.command` 依錯誤代碼（`ext.<CODE>`，22 個）顯示對應語言訊息，擴充功能原本的中文詳情只寫進 civit.log。擴充功能 popup 自帶四語表，語言由 `local-config.json` 的 `language` 決定（開 popup 即生效，不必重新載入）。
+- 技術 log（`civit.log`）、排程工作描述固定繁中，集中在 `civit_helper/logtext.py`。
+- 新增 `tests/test_i18n.py`（四語 key／變數一致、真的有翻、程式碼不得寫死中日文、不得遮蔽 `t`、代碼來回、語言存檔）。完整 unittest 131 項通過；四語 GUI 以腳本建置（主視窗、設定、紀錄視窗）無殘留 key。
+- 未實測：真實 Chrome 的擴充功能 popup、換語言後「立即重啟」流程、排程倒數視窗各語言版面、日文字型顯示（JhengHei UI 缺字時可能退回系統字型）。
+
+## 2026-12-08 — 手動執行一律重置愛心／追蹤計數
+
+- 原因：技術問題可能讓計數失準，手動重跑時要從 0 重算。
+- 行為：GUI「立即執行」（`--source manual`）開跑前呼叫 `Store.reset_day`：在 `metadata` 寫 `resets:<day>` 時間戳，`progress` 只算該時間之後 confirmed 的愛心／追蹤，並清掉當天 `targets:`。`actions` 紀錄不刪，「已按過不重複」去重與歷史表（當天累計依各 run 結束時的最近一次重置計算）不受影響。Claim／👍／Post 獎勵不重置。排程（`--source scheduled`）不重置。
+- 移除：GUI「要再執行一整輪嗎？」詢問與 `--extra-round`（已被自動重置取代）；`Store.add_round` 暫留未使用。
+- 追加：每日項目勾選移到首頁「設定」按鈕的 popup（分頁「每日項目」），按「儲存」才寫入，「取消」放棄；首頁不再放勾選區（原本的白邊問題一併消失）。
+- 驗證：unittest 119 項通過（新增 `test_reset_day_zeroes_counters_and_reruns_on_new_targets`）。GUI 與真實網站未實測。
+
 ## 2026-12-06 — 愛心／追蹤找不到按鈕時重新整理重試
 
 - 症狀：12-06 04:00 排程 run 106 愛心做到 26/50、追蹤 3/3 後，以「找不到可靠的操作入口」（`BUTTON_MISSING`）中止。端點修正（trpc-go）已生效，這是另一個問題，疑為頁面當下沒載好。

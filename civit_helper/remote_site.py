@@ -6,6 +6,8 @@ from urllib.parse import quote
 
 from .bridge import Bridge, BridgeError
 from .core import RunWindowExpired
+from .i18n import msg
+from .logtext import LOG
 from .daily_chrome import DailyChrome, chrome_windows, minimize_windows
 from .site import ChromeSite, SiteError, LoginRequired, VerificationRequired, decode_trpc, follow_state
 from .state import taipei_now
@@ -48,7 +50,7 @@ class BridgeSite(ChromeSite):
             self.client_headers = data['headers']
             self.feed_filters = data['filters']
             if 'browsingLevel' not in self.feed_filters:
-                raise SiteError('無法確認日常 Chrome 的圖片瀏覽範圍，已停止。')
+                raise SiteError(msg('remote.feed_scope'))
             return self
         except BaseException:
             self.__exit__()
@@ -59,7 +61,7 @@ class BridgeSite(ChromeSite):
             self.bridge.command('close', timeout=10)
         except BridgeError:
             import logging
-            logging.warning('未能確認工具最小化視窗已關閉；未操作日常其他視窗。')
+            logging.warning(LOG['close_unconfirmed'])
         finally:
             try:
                 if self.chrome:
@@ -75,11 +77,11 @@ class BridgeSite(ChromeSite):
             self._translate(exc)
         status = result.get('status')
         if status == 401:
-            raise LoginRequired('請先在安裝擴充功能的日常 Chrome 登入 Civitai。')
+            raise LoginRequired(msg('remote.login_required'))
         if status in (403, 429):
-            raise VerificationRequired('網站要求驗證或限制存取，本次停止。')
+            raise VerificationRequired(msg('remote.verification'))
         if status != 200 or 'json' not in result.get('contentType', ''):
-            raise SiteError('網站資料讀取失敗或需要人工檢查，進度保留。')
+            raise SiteError(msg('remote.read_failed'))
         return result['data']
 
     def query(self, method, data=None):
@@ -109,12 +111,12 @@ class BridgeSite(ChromeSite):
 
     def apply(self, kind, target):
         if self.state(kind, target) is not False:
-            raise SiteError('目標已操作或狀態不明，拒絕再次點擊。')
+            raise SiteError(msg('site.already_done'))
         account = self.account()
         username = self._creator_name(target) if kind == 'follow' else None
         for attempt in range(1, self.PAGE_ATTEMPTS + 1):
             if attempt > 1 and self.state(kind, target) is not False:
-                raise SiteError('目標已操作或狀態不明，拒絕再次點擊。')
+                raise SiteError(msg('site.already_done'))
             args = {'kind': kind, 'target': str(target), 'accountId': account,
                     'day': self.work_day,
                     'expiresAt': min(self.write_expires_at, int((time.time() + 110) * 1000)),
@@ -129,13 +131,13 @@ class BridgeSite(ChromeSite):
             except BridgeError as exc:
                 # BUTTON_MISSING is raised before any click, so reloading the page and retrying is safe.
                 if getattr(exc, 'code', None) == 'BUTTON_MISSING' and attempt < self.PAGE_ATTEMPTS:
-                    logging.warning('找不到操作入口，重新整理頁面重試（第 %s 次）', attempt)
+                    logging.warning(LOG['button_missing_retry'], attempt)
                     continue
                 self._translate(exc)
             finally:
                 minimize_windows(self.tool_windows)
         if not isinstance(result, dict) or result.get('accepted') is not True:
-            raise SiteError('未收到可靠的操作成功確認，進度保留。')
+            raise SiteError(msg('remote.no_confirmation'))
 
     PAGE_ATTEMPTS = 3  # first load plus up to 2 reloads when the heart/follow control is missing
     POST_WAIT_SECONDS = 300  # images need ~2 minutes before Publish becomes clickable
@@ -165,7 +167,7 @@ class BridgeSite(ChromeSite):
             except BridgeError as exc:
                 if getattr(exc, 'code', None) != 'DASHBOARD_UNREADABLE':
                     self._translate(exc)
-                logging.warning('dashboard 讀不到 Blue 進度（第 %s 次）', attempt)  # read-only: reload and retry
+                logging.warning(LOG['dashboard_unreadable'], attempt)  # read-only: reload and retry
             finally:
                 minimize_windows(self.tool_windows)
         return None
@@ -190,7 +192,7 @@ class BridgeSite(ChromeSite):
                 reply = self._reward_command('publishPost', write=True, waitMs=50000, timeout=90)
                 if reply['state'] != 'waiting':
                     return {'noImage': False, 'state': reply['state']}
-                logging.info('Publish 尚未可按：%s', reply.get('diag'))
+                logging.info(LOG['publish_waiting'], reply.get('diag'))
                 if time.monotonic() >= end:
                     return {'noImage': False, 'state': 'timeout'}
         finally:
@@ -210,7 +212,7 @@ class BridgeSite(ChromeSite):
                                                'period': 'AllTime', 'types': ['image']})
         batch = self._batch(data.get('items', []))
         if not batch:
-            raise SiteError('未取得圖片來源，網站尚未就緒。')
+            raise SiteError(msg('remote.no_feed'))
         result['candidate_count'] = len(batch)
         self.navigate('/images/' + batch[0]['image'])
         result.update(self.bridge.command('probeHeart'))

@@ -3,6 +3,7 @@ import unittest
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
+from civit_helper.i18n import render
 from civit_helper.state import Store, RunLock, BusyError, taipei_now
 from civit_helper.core import execute, automatic_allowed, RunWindowExpired
 
@@ -59,6 +60,17 @@ class CoreTests(unittest.TestCase):
         # The next day is back to the default goal (04:00 schedule unaffected).
         self.assertEqual(self.store.day_targets('2026-10-19'), {'heart': 50, 'follow': 3})
 
+    def test_reset_day_zeroes_counters_and_reruns_on_new_targets(self):
+        self.site = FakeSite(count=120)
+        day = taipei_now().date().isoformat()
+        self.now = taipei_now
+        self.assertEqual(self.run_work()['status'], 'complete')
+        self.store.reset_day(day)
+        self.assertEqual(self.store.progress(day), {'heart': 0, 'follow': 0})
+        self.assertEqual(self.run_work()['status'], 'complete')
+        self.assertEqual(self.store.progress(day), {'heart': 50, 'follow': 3})
+        self.assertEqual(len(set(self.site.applied)), 106)  # earlier targets never repeated
+
     def test_resume_partial_and_skip_existing_reactions(self):
         self.store.bind('123')
         for i in range(20):
@@ -98,8 +110,9 @@ class CoreTests(unittest.TestCase):
 
     def test_account_mismatch_stops(self):
         self.store.bind('other')
-        with self.assertRaisesRegex(ValueError, '帳號'):
+        with self.assertRaises(ValueError) as caught:
             self.run_work()
+        self.assertIn('帳號', render(str(caught.exception)))
         self.assertFalse(self.site.applied)
 
     def test_no_candidates_is_stalled_not_complete(self):

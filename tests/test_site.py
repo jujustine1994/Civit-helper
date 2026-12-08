@@ -1,4 +1,5 @@
 import unittest
+from civit_helper.i18n import render
 from civit_helper.site import decode_trpc, reaction_state, follow_state, SiteError, ChromeSite
 
 
@@ -22,8 +23,9 @@ class SiteTests(unittest.TestCase):
     def test_apply_rechecks_state_and_refuses_existing(self):
         site = object.__new__(ChromeSite)
         site.state = lambda kind, target: True
-        with self.assertRaisesRegex(SiteError, '已'):
+        with self.assertRaises(SiteError) as caught:
             site.apply('heart', '42')
+        self.assertIn('已', render(str(caught.exception)))
 
     def test_unknown_state_refuses_click(self):
         site = object.__new__(ChromeSite)

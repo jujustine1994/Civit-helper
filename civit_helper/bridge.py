@@ -9,9 +9,14 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from .i18n import msg
 from .state import ROOT, RUNTIME
 
 PORT = 43187
+# Error codes the extension reports; each has one translated message (ext.<CODE>).
+EXTENSION_CODES = frozenset('''SCHEMA SITE_ERROR WINDOW_EXPIRED BUTTON_MISSING INVALID_PATH LOGIN_REQUIRED ACCOUNT_CHANGED
+AMBIGUOUS WRONG_TARGET DASHBOARD_UNREADABLE WRONG_TAB VERIFICATION_REQUIRED INVALID_COMMAND ALREADY_DONE UNCONFIRMED
+PAGE_ERROR LOAD_TIMEOUT TAB_CLOSED WINDOW_FAILED FEED_MISSING POST_PAGE_MISSING EXTENSION_ERROR'''.split())
 
 
 class BridgeError(RuntimeError):
@@ -25,8 +30,16 @@ def ensure_extension_config():
         path.write_text(json.dumps({'port': PORT, 'token': secrets.token_hex(32)}), encoding='utf-8')
     config = json.loads(path.read_text(encoding='utf-8'))
     if config.get('port') != PORT or not isinstance(config.get('token'), str) or len(config['token']) != 64:
-        raise BridgeError('擴充功能本機配對設定損壞，請聯絡維護者。')
+        raise BridgeError(msg('bridge.config_broken'))
     return config
+
+
+def set_extension_language(code):
+    """The popup is a separate JS page, so it reads its language from the config file the tool writes."""
+    path = ROOT / 'extension' / 'local-config.json'
+    config = ensure_extension_config()
+    config['language'] = code
+    path.write_text(json.dumps(config), encoding='utf-8')
 
 
 class Bridge:
@@ -163,7 +176,7 @@ class Bridge:
         try:
             self.server = ThreadingHTTPServer(('127.0.0.1', self.port), Handler)
         except OSError as exc:
-            raise BridgeError('工具本機連接埠已被占用，請確認沒有另一個工具正在執行。') from exc
+            raise BridgeError(msg('bridge.port_busy')) from exc
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -186,17 +199,18 @@ class Bridge:
                 diagnostics = self.diagnostics()
                 logging.info('bridge timeout diagnostics=%s', json.dumps(diagnostics))
                 if diagnostics['requests_received'] == 0:
-                    message = '本機工具完全沒有收到擴充功能連線；請打開擴充功能的「連線診斷」查看原因。'
+                    message = msg('bridge.no_connection')
                 elif diagnostics['authenticated'] == 0:
-                    message = '收到擴充功能連線，但配對驗證遭拒；請查看連線診斷與 log。'
+                    message = msg('bridge.pair_rejected')
                 else:
-                    message = '擴充功能已連線，但命令回應逾時；進度已保留，請查看 log。'
+                    message = msg('bridge.timeout')
                 raise BridgeError(message)
             data = entry['result']
             if not data['ok']:
                 # Worker sends fixed task errors, not arbitrary page URLs or auth data.
                 code = data.get('code', 'EXTENSION_ERROR')
-                error = BridgeError(str(data.get('error', '擴充功能執行失敗。')))
+                logging.info('extension error code=%s detail=%s', code, str(data.get('error', ''))[:300])
+                error = BridgeError(msg('ext.' + code if code in EXTENSION_CODES else 'ext.EXTENSION_ERROR'))
                 error.code = code
                 raise error
             return data.get('result')
